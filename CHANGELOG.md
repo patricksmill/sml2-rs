@@ -8,12 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- RecompLauncher support: run from the launcher, the game keeps its settings,
+  saves and imported ROM files in the launcher's data folder, accepts a ROM
+  passed by the launcher, and leaves updates to the launcher. Every release
+  ships `recomplauncher.json`.
 - Recomp Achievements: run from RecompLauncher, the game reports 28
   achievement conditions to the launcher, which shows the unlocks and keeps
   them. Debug tools and frame stepping mark the session Casual. Without the
   launcher, nothing is tracked.
+- ROM import accepts a `.zip` holding exactly one `.gb` or `.gbc` ROM.
 - Scenery around the Pumpkin Zone map and boss arena in widescreen and
   zoomed-out views.
+- Expanded Mario Zone 1 joins the shaft's side pipe to the bottom room in one
+  connected layout, with scenery for the rebuilt map.
 
 ### Changed
 - Scenery Editor lists levels by zone and number (such as Macro Zone secret)
@@ -26,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Map transition flashes now cover the full widescreen or zoomed-out view,
   including the black surround, in both original and DX colors.
+- On Linux/Wayland, starting in fullscreen no longer freezes the picture
+  while audio continues, and no longer runs out of memory
+  ([#1](https://github.com/patricksmill/sml2-rs/issues/1)).
+- The boss-clear jingle plays once, when the coin reaches the castle, instead
+  of also playing while the reward rises.
+- Ground-walking enemies reset every sprite flip bit when they appear, as in
+  the original, instead of changing only which way they face.
 
 ## [v0.3.1] - 2026-11-13
 
