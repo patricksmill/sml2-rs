@@ -33,8 +33,13 @@ fn read_zipped_rom(path: &Path) -> Result<Vec<u8>, String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|error| format!("The zip file is unreadable: {error}"))?;
-    let roms: Vec<String> = archive
+    let names: Vec<String> = archive
         .file_names()
+        .map(|name| name.map(|name| name.into_owned()))
+        .collect::<Result<_, _>>()
+        .map_err(|error| format!("The zip file is unreadable: {error}"))?;
+    let roms: Vec<String> = names
+        .into_iter()
         .filter(|name| {
             Path::new(name)
                 .extension()
@@ -43,7 +48,6 @@ fn read_zipped_rom(path: &Path) -> Result<Vec<u8>, String> {
                     extension.eq_ignore_ascii_case("gb") || extension.eq_ignore_ascii_case("gbc")
                 })
         })
-        .map(str::to_owned)
         .collect();
     let name = match roms.as_slice() {
         [name] => name,

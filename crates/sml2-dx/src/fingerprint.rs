@@ -117,7 +117,7 @@ fn fingerprint_with_limits(
             return Err(bad("base asset changed during fingerprinting"));
         }
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[cfg(test)]

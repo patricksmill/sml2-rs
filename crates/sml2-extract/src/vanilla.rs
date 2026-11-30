@@ -39,7 +39,7 @@ pub enum IdentifyError {
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex_encode(&Sha256::digest(bytes))
 }
 
 pub fn identify(bytes: &[u8]) -> Result<&'static Revision, IdentifyError> {
