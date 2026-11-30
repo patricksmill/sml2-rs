@@ -7,8 +7,8 @@
     {
       "id": "game",
       "role": "game",
-      "label": "Your Super Mario Land 2: 6 Golden Coins ROM (.gb), USA/Europe v1.0.",
-      "formats": [{ "type": "file", "extensions": ["gb", "gbc"] }],
+      "label": "Your Super Mario Land 2: 6 Golden Coins ROM (.gb, or zipped), USA/Europe v1.0.",
+      "formats": [{ "type": "file", "extensions": ["gb", "gbc", "zip"] }],
       "dumps": [
         { "name": "USA, Europe (v1.0)", "size": 524288, "crc32": "d5ec24e4" }
       ]
