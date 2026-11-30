@@ -21,6 +21,8 @@ pub struct Options {
     pub smoke_frames: Option<u64>,
     pub screenshot: Option<PathBuf>,
     pub launch_library: bool,
+    /// `--rom`: import this ROM before the game opens.
+    pub rom: Option<PathBuf>,
 }
 impl Options {
     pub fn defaults() -> Result<Self, String> {
@@ -39,6 +41,7 @@ impl Options {
             smoke_frames: None,
             screenshot: None,
             launch_library: false,
+            rom: None,
         })
     }
 
@@ -59,6 +62,9 @@ pub fn run(options: Options) -> Result<(), String> {
     }
     if let Some(filter) = options.filter {
         settings.filter = filter;
+    }
+    if let Some(path) = &options.rom {
+        settings.vanilla = Some(import_rom(path)?);
     }
     let icon = egui::IconData {
         rgba: include_bytes!("../../../../assets/icon.rgba").to_vec(),
@@ -96,6 +102,15 @@ pub fn run(options: Options) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     let error = result.lock().map_err(|e| e.to_string())?.take();
     error.map_or(Ok(()), Err)
+}
+
+/// The same import the ROM picker runs: an install that already matches this
+/// ROM is reused.
+fn import_rom(path: &std::path::Path) -> Result<crate::settings::VanillaInstall, String> {
+    let rom = crate::vanilla_import::read_rom(path)
+        .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+    let dest = crate::vanilla_import::vanilla_cache()?;
+    crate::vanilla_import::install_rom(&dest, &rom)
 }
 
 /// egui-wgpu's default drops the frame on every acquire error and rebuilds the

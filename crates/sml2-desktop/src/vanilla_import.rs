@@ -8,6 +8,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub fn vanilla_cache() -> Result<PathBuf, String> {
+    if let Some(data) = crate::settings::launcher_data() {
+        return Ok(data.join("cache").join("vanilla"));
+    }
     directories::ProjectDirs::from("", "", "sml2-rs")
         .map(|dirs| dirs.cache_dir().join("vanilla"))
         .ok_or_else(|| "Cannot find the vanilla cache directory".into())

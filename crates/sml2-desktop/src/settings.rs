@@ -254,8 +254,23 @@ pub struct AppPaths {
     pub save: PathBuf,
 }
 
+/// The one data folder RecompLauncher gives a game it starts
+/// (`RECOMPLAUNCHER_DATA`). When set, settings, saves and caches all live
+/// under it instead of the usual per-user folders.
+pub fn launcher_data() -> Option<PathBuf> {
+    std::env::var_os("RECOMPLAUNCHER_DATA")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
 impl AppPaths {
     pub fn discover() -> Result<Self, String> {
+        if let Some(data) = launcher_data() {
+            return Ok(Self {
+                settings: data.join("settings.json"),
+                save: data.join("saves/default.sav"),
+            });
+        }
         let dirs = directories::ProjectDirs::from("", "", "sml2-rs")
             .ok_or("Cannot find the user configuration directory")?;
         Ok(Self {
