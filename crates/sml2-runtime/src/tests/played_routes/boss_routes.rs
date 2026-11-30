@@ -35,7 +35,10 @@ fn level10_pumpkin_boss_header_spawn_to_map_through_live_play() {
     assert_eq!(outcome.sim.dead, 0);
     assert!(outcome.obj.unported.is_empty());
     assert_eq!(outcome.sim.level_tally, 1);
-    assert_eq!(outcome.sim.music_request, 15, "the clear's song");
+    assert_ne!(
+        outcome.sim.music_request, 15,
+        "the clear song waits for the castle deposit"
+    );
     assert_eq!(outcome.sim.level_progress[9], 0x80);
     assert_eq!(outcome.sim.save_record(0)[8 + 9], 0x80);
     assert_eq!(outcome.sim.golden_coin_count(), 1);
@@ -80,7 +83,10 @@ fn level14_mario_zone_boss_header_spawn_to_map_through_live_play() {
     assert_eq!(outcome.sim.dead, 0);
     assert!(outcome.obj.unported.is_empty());
     assert_eq!(outcome.sim.level_tally, 1);
-    assert_eq!(outcome.sim.music_request, 15, "the clear's song");
+    assert_ne!(
+        outcome.sim.music_request, 15,
+        "the clear song waits for the castle deposit"
+    );
     assert_eq!(outcome.sim.level_progress[29], 0x80);
     assert_eq!(outcome.sim.save_record(0)[8 + 29], 0x80);
     assert_eq!(outcome.sim.golden_coin_count(), 1);
@@ -122,7 +128,10 @@ fn level24_macro_zone_boss_header_spawn_to_map_through_live_play() {
     assert_eq!(outcome.sim.dead, 0);
     assert!(outcome.obj.unported.is_empty());
     assert_eq!(outcome.sim.level_tally, 1);
-    assert_eq!(outcome.sim.music_request, 15, "the clear's song");
+    assert_ne!(
+        outcome.sim.music_request, 15,
+        "the clear song waits for the castle deposit"
+    );
     assert_eq!(outcome.sim.level_progress[14], 0x80);
     assert_eq!(outcome.sim.save_record(0)[8 + 14], 0x80);
     assert_eq!(outcome.sim.golden_coin_count(), 1);
@@ -243,4 +252,73 @@ fn probe_boss_endings() {
     for line in results {
         println!("PROBE {line}");
     }
+}
+
+/// A boss clear plays the clear song once, when the coin lands in the castle
+/// door (`$30593`). The reward's rise (`BossState_RewardAscent`) only moves to
+/// `$1D`; an extra in-level request restarted the song on the castle screen.
+#[test]
+fn level14_boss_clear_starts_the_clear_song_once_through_the_castle() {
+    use crate::session::{FrameInput, MAP_ENTRY_FRAMES, SessionAssets, SessionState, StepOutcome};
+    let assets = RouteAssets::load(14);
+    let mut probe = PlayerSim::new();
+    seed_unique_level_map_node(&mut probe, assets.manifest.level_id, &assets.nodes);
+    let path = std::env::temp_dir().join(format!("sml2_boss_song_{}.sav", std::process::id()));
+    let (mut runner, ..) =
+        continuous::map_entry_runner(SessionAssets::load().unwrap(), probe.map_node, 0, &path);
+    fn step(runner: &mut crate::host::SessionRunner, keys: PlayerKeys) -> StepOutcome {
+        runner.virtual_clock.advance_tick();
+        let div = runner.virtual_clock.sample();
+        runner.session.advance(FrameInput { keys, div }).outcome
+    }
+    step(
+        &mut runner,
+        PlayerKeys {
+            a: true,
+            ..Default::default()
+        },
+    );
+    assert!((0..MAP_ENTRY_FRAMES + 8).any(|_| matches!(
+        step(&mut runner, PlayerKeys::default()),
+        StepOutcome::LevelEntered(_)
+    )));
+    let tape = spans(LEVEL14);
+    let mut starts = Vec::new();
+    let mut first_start = None;
+    let mut prev_song = 0;
+    let mut saw_castle = false;
+    for frame in 0..tape.len() + 3000 {
+        step(&mut runner, tape.get(frame).copied().unwrap_or_default());
+        // A start is the song turning 15, or a later frame that puts the
+        // sequencer back exactly where the first start left it (a restart).
+        let driver = &runner.session.sound_driver;
+        let song = driver.active_song;
+        let restarted = first_start.as_ref() == Some(&driver.music_sequencer);
+        if song == 15 && (prev_song != 15 || restarted) {
+            first_start.get_or_insert_with(|| driver.music_sequencer.clone());
+            let state = match runner.session.state {
+                SessionState::InLevel(_) => "level",
+                SessionState::Castle(_) => "castle",
+                _ => "other",
+            };
+            starts.push((frame, state));
+        }
+        prev_song = song;
+        match runner.session.state {
+            SessionState::Castle(_) => saw_castle = true,
+            SessionState::Overworld(_) if saw_castle => break,
+            _ => {}
+        }
+    }
+    let _ = std::fs::remove_file(path);
+    assert!(saw_castle, "the clear must reach the castle deposit");
+    assert!(
+        matches!(runner.session.state, SessionState::Overworld(_)),
+        "the deposit hands back to the map"
+    );
+    assert_eq!(
+        starts.iter().map(|&(_, s)| s).collect::<Vec<_>>(),
+        ["castle"],
+        "song 15 starts: {starts:?}"
+    );
 }

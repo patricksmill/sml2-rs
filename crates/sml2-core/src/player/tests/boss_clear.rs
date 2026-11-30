@@ -139,7 +139,10 @@ fn boss_clear_handoff_transitions_to_exit_completed_and_saves_coin() {
     assert!(!obj.boss_clear_handoff, "consumed by player sim");
     assert!(sim.exit_phase, "level exit phase armed");
     assert!(sim.exit_completed, "handoff completed");
-    assert_eq!(sim.music_request, 15, "ROM line 16765 boss cutscene track");
+    assert_eq!(
+        sim.music_request, 24,
+        "the clear song is the castle deposit's ($30593), not the handoff's"
+    );
     assert_eq!(sim.level_tally, 0x06, "BCD tally incremented");
     assert_eq!(
         sim.level_progress[29] & 0x80,
@@ -252,7 +255,7 @@ fn assert_flag_only_preserves_player(definition: u8) {
 }
 
 #[test]
-fn boss_clear_sixth_coin_requests_castle_fanfare() {
+fn boss_clear_sixth_coin_leaves_the_fanfare_to_the_castle() {
     let mut sim = dirty_player();
     // Pre-populate 5 other golden coins: 5, 9, 23, 17, 14
     for off in [5, 9, 23, 17, 14] {
@@ -266,5 +269,8 @@ fn boss_clear_sixth_coin_requests_castle_fanfare() {
 
     sim.apply_object_result(&mut obj, false);
     assert_eq!(sim.golden_coin_count(), 6);
-    assert_eq!(sim.music_request, 26, "ROM line 16771 castle fanfare track");
+    assert_eq!(
+        sim.music_request, 24,
+        "the castle deposit ($305A4) requests 26; the handoff must not"
+    );
 }

@@ -2816,7 +2816,9 @@ impl PlayerSim {
         }
         if obj.boss_clear_handoff && !self.exit_completed {
             obj.boss_clear_handoff = false;
-            self.music_request = 15;
+            // `BossState_RewardAscent` only sets `sGameState = $1D`: the clear
+            // song (15, or 26 for the sixth coin) belongs to the castle's coin
+            // deposit (`$30593`). Requesting it here too played it twice.
             if self.level_progress_flags & 0x80 == 0 {
                 self.level_tally = bcd_inc(self.level_tally);
             }
@@ -2845,9 +2847,6 @@ impl PlayerSim {
                     }
                     self.golden_coin_flags = self.golden_coin_flags();
                 }
-            }
-            if self.golden_coin_count() == 6 {
-                self.music_request = 26;
             }
             self.exit_phase = true;
             self.exit_completed = true;
