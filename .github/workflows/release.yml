@@ -10,8 +10,8 @@ name: Release Build
 # older installs:
 #
 #   SixGoldenCoins-vX.Y.Z-linux-x86_64.AppImage
-#   SixGoldenCoins-vX.Y.Z-windows-x64.zip   (sml2.exe, LICENSE, README.md)
-#   SixGoldenCoins-vX.Y.Z-macos-arm64.zip   (Six Golden Coins.app/)
+#   SixGoldenCoins-vX.Y.Z-windows-x64.zip   (sml2.exe, LICENSE, README.md, recomplauncher.json)
+#   SixGoldenCoins-vX.Y.Z-macos-arm64.zip   (Six Golden Coins.app/, recomplauncher.json)
 #   SHA256SUMS.txt                          (`sha256sum` format over the three)
 #
 # The release body's first line is the one-line player summary shown as the
@@ -143,6 +143,8 @@ jobs:
           install -Dm644 packaging/linux/sml2.desktop "$appdir/sml2.desktop"
           install -Dm644 packaging/linux/sml2.desktop "$appdir/usr/share/applications/sml2.desktop"
           install -Dm644 assets/icons/sml2-256.png "$appdir/sml2.png"
+          # RecompLauncher reads its manifest from the AppDir root.
+          install -Dm644 recomplauncher.json "$appdir/recomplauncher.json"
           install -Dm644 assets/icons/sml2-256.png "$appdir/usr/share/icons/hicolor/256x256/apps/sml2.png"
           # The runtime exports $APPDIR and $APPIMAGE; the self-updater uses
           # $APPIMAGE to replace this file in place.
@@ -170,7 +172,7 @@ jobs:
           $stage = "build/windows"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/release/sml2.exe" $stage
-          Copy-Item "LICENSE", "README.md" $stage
+          Copy-Item "LICENSE", "README.md", "recomplauncher.json" $stage
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
           Compress-Archive -Path "$stage/*" `
             -DestinationPath "dist/SixGoldenCoins-$env:PKG_VERSION-${{ matrix.platform }}.${{ matrix.ext }}" `
@@ -204,8 +206,13 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep "$app"
 
-          ditto -c -k --keepParent "$app" "$asset"
-          rm -rf build/"Six Golden Coins.app"
+          # The zip holds the app with RecompLauncher's manifest beside it.
+          stage="build/macos-zip"
+          mkdir -p "$stage"
+          mv "$app" "$stage/"
+          cp recomplauncher.json "$stage/"
+          ditto -c -k "$stage" "$asset"
+          rm -rf "$stage"
 
       - name: Verify staged asset
         shell: bash

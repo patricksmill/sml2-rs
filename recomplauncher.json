@@ -1,0 +1,68 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Six Golden Coins",
+  "repo": "patricksmill/sml2-rs",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your Super Mario Land 2: 6 Golden Coins ROM (.gb), USA/Europe v1.0.",
+      "formats": [{ "type": "file", "extensions": ["gb", "gbc"] }],
+      "dumps": [
+        { "name": "USA, Europe (v1.0)", "size": 524288, "crc32": "d5ec24e4" }
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "sml2.exe",
+      "Six Golden Coins.app",
+      "SixGoldenCoins-linux-x86_64.AppImage"
+    ],
+    "args": ["--rom", "{input:game}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [{ "path": "{data}/settings.json" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "help": "Start the game in fullscreen. F11 switches while playing.",
+      "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "false" } },
+        { "label": "On", "set": { "fullscreen": "true" } }
+      ],
+      "defaults": { "fullscreen": "false" }
+    },
+    {
+      "id": "expanded_levels",
+      "label": "Expanded Levels",
+      "help": "Play levels rebuilt into one map where the original stitched sections together.",
+      "group": "Mods",
+      "choices": [
+        { "label": "On", "set": { "expanded_levels": "true" } },
+        { "label": "Off", "set": { "expanded_levels": "false" } }
+      ],
+      "defaults": { "expanded_levels": "true" }
+    },
+    {
+      "id": "motion_smoothing",
+      "label": "Motion Smoothing",
+      "help": "Draw levels between game ticks on fast displays.",
+      "group": "Mods",
+      "choices": [
+        { "label": "Off", "set": { "motion_smoothing": "false" } },
+        { "label": "On", "set": { "motion_smoothing": "true" } }
+      ],
+      "defaults": { "motion_smoothing": "false" }
+    }
+  ],
+  "saves": ["{data}/saves", "{data}/settings.json"]
+}
