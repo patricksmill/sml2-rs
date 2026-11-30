@@ -1,14 +1,16 @@
 pub use crate::settings::Volume;
 use crate::settings::atomic_write;
 use sml2_core::{
-    achievements::AchievementId,
     audio::{Apu, apu::CHANNEL_WEIGHT_UNIT},
     front_end::{SAVE_IMAGE_LEN, SLOT_LEN, SaveSlots},
     player_sim::PlayerKeys,
 };
 use sml2_runtime::{
-    FrameInput, Session, audio_output::AudioOutput, content::SessionAssets,
-    divider_clock::VirtualDividerClock, session::SessionState,
+    FrameInput, Session,
+    audio_output::AudioOutput,
+    content::SessionAssets,
+    divider_clock::VirtualDividerClock,
+    session::{AchievementReport, SessionState},
 };
 use std::{fs, path::PathBuf};
 
@@ -23,8 +25,9 @@ pub struct Game {
     output: Option<AudioOutput>,
     audio_enabled: bool,
     div_clock: VirtualDividerClock,
-    /// Unlocks produced by the most recent ticks, until the host records them.
-    achievements: Vec<AchievementId>,
+    /// Achievement reports from the most recent ticks, until the host sends
+    /// them on.
+    achievements: Vec<AchievementReport>,
     pub diagnostics: Vec<String>,
 }
 
@@ -146,9 +149,9 @@ impl Game {
         self.persist_slots()
     }
 
-    /// Newly unlocked achievements from the ticks since the last call. The
-    /// host records and presents them; a preview session never reaches a save.
-    pub fn take_achievement_events(&mut self) -> Vec<AchievementId> {
+    /// Achievement reports from the ticks since the last call, including a
+    /// save loaded at startup. The host sends them to RecompLauncher.
+    pub fn take_achievement_reports(&mut self) -> Vec<AchievementReport> {
         std::mem::take(&mut self.achievements)
     }
 
@@ -177,7 +180,7 @@ impl Game {
         let div = self.div_clock.sample();
         let effects = self.session.advance(FrameInput { keys, div });
         self.achievements
-            .extend(self.session.take_achievement_events());
+            .extend(self.session.take_achievement_reports());
         if effects.persist_slots {
             if let Err(e) = self.persist_slots() {
                 self.diagnostics.push(format!("Save: {e}"));

@@ -3,13 +3,12 @@
 pub mod dx_import;
 pub mod input;
 pub mod library;
+pub mod recomp_achievements;
 pub mod settings;
 pub mod timing;
 pub mod update;
 pub mod vanilla_import;
 
-#[cfg(feature = "native")]
-pub mod achievements;
 #[cfg(feature = "native")]
 pub mod app;
 #[cfg(any(feature = "native", test))]

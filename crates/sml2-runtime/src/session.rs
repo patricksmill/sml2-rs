@@ -10,9 +10,9 @@ mod castle;
 mod debug;
 mod object_clock;
 
+pub use achievements::AchievementReport;
 use achievements::SessionAchievements;
 use object_clock::ObjectClock;
-use sml2_core::achievements::AchievementId;
 mod file_select_loading;
 pub use file_select_loading::FileSelectLoading;
 mod map_pan;
@@ -444,7 +444,7 @@ pub struct Session {
     castle_saved_node: Option<u8>,
     /// `sLevelProgress` while the reveal owns it.
     castle_progress: [u8; 42],
-    /// Native achievement observation state and unlocked ids.
+    /// Native achievement observation and pending reports.
     achievements: SessionAchievements,
 }
 
@@ -760,20 +760,10 @@ impl Session {
         }
     }
 
-    /// Drain the achievements unlocked during recent `advance` calls. The
-    /// returned vector is empty (and unallocated) when nothing unlocked.
-    pub fn take_achievement_events(&mut self) -> Vec<AchievementId> {
-        self.achievements.take_events()
-    }
-
-    /// Restore locally persisted unlock ids without re-emitting their events.
-    /// Unknown ids are ignored; the return value is the number recognised.
-    pub fn restore_achievements<I: IntoIterator<Item = u32>>(&mut self, ids: I) -> usize {
-        self.achievements.restore(ids)
-    }
-
-    pub fn is_achievement_unlocked(&self, id: AchievementId) -> bool {
-        self.achievements.is_unlocked(id)
+    /// Drain the achievement reports from recent `advance` calls and save
+    /// loads. The vector is empty (and unallocated) when nothing happened.
+    pub fn take_achievement_reports(&mut self) -> Vec<AchievementReport> {
+        self.achievements.take_reports()
     }
 
     /// Debug writes adopt their result as the achievement baseline so an
@@ -902,7 +892,7 @@ impl Session {
             self.flutter_charge = 0;
             self.state = SessionState::Overworld(Box::new(map));
             self.map_pan_return = None;
-            self.achievements.reset_run();
+            self.achievements.save_loaded();
             true
         } else {
             false

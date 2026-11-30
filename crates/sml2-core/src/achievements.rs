@@ -1,46 +1,35 @@
-//! Native, offline achievement tracking for *Super Mario Land 2*.
+//! Achievement conditions for *Super Mario Land 2*, reported to
+//! [Recomp Achievements](https://github.com/elripalda/RecompAchievements).
 //!
-//! The definitions mirror the game's 28 current public achievement listings
-//! (302 points), but every identifier here is **local**. The numeric values
-//! deliberately borrow the contiguous namespace shown by an Exophase mirror of
-//! that listing (`25136..=25163`); that is not the RetroAchievements
-//! achievement-id namespace, and no value here is claimed to be an RA id or a
-//! sync contract. They are stable keys for the local save file only.
+//! The port is an events source: when a condition here is met, the host fires
+//! [`Achievement::event`] over RecompLauncher's channel and the hosted list
+//! maps that name to an achievement. Titles, descriptions and points live in
+//! that list (draft: `docs/recomp-achievements.json`), not in the game, so they
+//! can change without a release. RecompLauncher owns the toast, the saved
+//! unlocks and the profile; this crate keeps nothing between launches.
 //!
 //! Criteria are evaluated from typed gameplay events rather than an emulated
 //! memory bus. Level ids are the ROM's `sCurLevel` (the zero-based index
 //! documented in `docs/route-matrix.md`); boss ids are the definition indices
 //! from [`sml2_core::scene::boss_def_index`](crate::scene::boss_def_index).
 //! Secret levels are the six course ids reached from the zones' alternate
-//! exits, verified against the extracted map clusters and the public course
-//! lists.
-//!
-//! No badge artwork ships with the crate; [`AchievementMetadata::badge`] is
-//! `None` and the desktop UI is expected to render a text fallback.
+//! exits, verified against the extracted map clusters.
 
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-
-/// First local achievement id (`Branching Out`). The enum's discriminants are
-/// contiguous from here to [`LAST_ACHIEVEMENT_ID`].
-pub const FIRST_ACHIEVEMENT_ID: u32 = 25_136;
-
-/// Last local achievement id (`Misery Loves Melody`).
-pub const LAST_ACHIEVEMENT_ID: u32 = 25_163;
 
 /// `MarioPowerup::Small as u8`: the only form that satisfies a "Small Mario"
 /// criterion.
 pub const POWERUP_SMALL: u8 = 0;
 
-/// Enemies defeated for `Make 'Em See Stars`.
+/// Enemies defeated for [`Achievement::Defeat99Enemies`].
 pub const ENEMIES_REQUIRED: u32 = 99;
-/// Lives held (without a 99-up) for `Heart to Heart`.
+/// Lives held (without a 99-up) for [`Achievement::Reach20Lives`].
 pub const LIVES_REQUIRED: u8 = 20;
-/// Coin counter value for `Prosperous Plumber`.
+/// Coin counter value for [`Achievement::Carry999Coins`].
 pub const COINS_REQUIRED: u16 = 999;
-/// Exits cleared for `Master of Mario Land`.
+/// Exits cleared for [`Achievement::AllExits`].
 pub const EXITS_REQUIRED: u8 = 31;
-/// Number of secret courses for `Shhh... Don't Tell!`.
+/// Number of secret courses for [`Achievement::AllSecretCourses`].
 pub const SECRET_LEVEL_COUNT: usize = 6;
 
 /// Zero-based ROM level ids (`sCurLevel`) used by the criteria. The names are
@@ -119,7 +108,7 @@ pub mod boss_id {
     pub const WARIO: u8 = 6;
 }
 
-/// The six secret courses counted by `Shhh... Don't Tell!`: Tree 1, Space 2,
+/// The six secret courses counted by [`Achievement::AllSecretCourses`]: Tree 1, Space 2,
 /// Macro 3, Pumpkin 4 and 5, Turtle 6.
 pub const SECRET_LEVEL_IDS: [u8; SECRET_LEVEL_COUNT] = [
     level_id::SECRET_TREE,
@@ -143,297 +132,141 @@ pub const fn is_secret_level(level: u8) -> bool {
     )
 }
 
-/// One locally tracked achievement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[repr(u32)]
-pub enum AchievementId {
-    BranchingOut = 25_136,
-    WhereNoPlumberGoneBefore = 25_137,
-    TheBigHouse = 25_138,
-    TrickOrTreat = 25_139,
-    ItsAMe = 25_140,
-    ShellShock = 25_141,
-    HereComesTheLandlord = 25_142,
-    WarioIsNotWelcome = 25_143,
-    MakeEmSeeStars = 25_144,
-    HeartToHeart = 25_145,
-    ProsperousPlumber = 25_146,
-    ShhhDontTell = 25_147,
-    MasterOfMarioLand = 25_148,
-    TreeTrek = 25_149,
-    BigBirdsChallenge = 25_150,
-    SpaceSprint = 25_151,
-    TatangasChallenge = 25_152,
-    MacroMarch = 25_153,
-    SewerRatsChallenge = 25_154,
-    PumpkinPromenade1 = 25_155,
-    PumpkinPromenade2 = 25_156,
-    WitchsChallenge = 25_157,
-    GoGoMario = 25_158,
-    ThreeLittlePigsChallenge = 25_159,
-    OctopusChallenge = 25_160,
-    TurtleTrot = 25_161,
-    WariosChallenge = 25_162,
-    MiseryLovesMelody = 25_163,
+/// One achievement condition. Declaration order is the draft list's id order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Achievement {
+    /// Tree Zone's golden coin was awarded.
+    TreeZoneCoin,
+    /// Space Zone's golden coin was awarded.
+    SpaceZoneCoin,
+    /// Macro Zone's golden coin was awarded.
+    MacroZoneCoin,
+    /// Pumpkin Zone's golden coin was awarded.
+    PumpkinZoneCoin,
+    /// Mario Zone's golden coin was awarded.
+    MarioZoneCoin,
+    /// Turtle Zone's golden coin was awarded.
+    TurtleZoneCoin,
+    /// All six golden coins are held.
+    AllGoldenCoins,
+    /// Wario was defeated.
+    BeatWario,
+    /// [`ENEMIES_REQUIRED`] enemies defeated in one run.
+    Defeat99Enemies,
+    /// [`LIVES_REQUIRED`] lives held without a 99-up this run.
+    Reach20Lives,
+    /// The coin counter reached [`COINS_REQUIRED`].
+    Carry999Coins,
+    /// All six secret courses cleared in one run.
+    AllSecretCourses,
+    /// The exit tally reached [`EXITS_REQUIRED`].
+    AllExits,
+    /// Tree Zone 3 cleared as Small Mario with over 340 seconds left.
+    TreeZone3SmallTimed,
+    /// Tree Zone's boss course cleared as Small Mario without a checkpoint.
+    TreeBossSmallNoCheckpoint,
+    /// Space Zone 1 cleared as Small Mario with over 625 seconds left.
+    SpaceZone1SmallTimed,
+    /// Space Zone's boss course cleared as Small Mario without a checkpoint.
+    SpaceBossSmallNoCheckpoint,
+    /// Macro Zone 3 cleared as Small Mario with over 330 seconds left.
+    MacroZone3SmallTimed,
+    /// Macro Zone's boss course cleared as Small Mario without a checkpoint.
+    MacroBossSmallNoCheckpoint,
+    /// Pumpkin Zone 1 cleared as Small Mario with over 445 seconds left.
+    PumpkinZone1SmallTimed,
+    /// Pumpkin Zone 2 cleared as Small Mario with over 320 seconds left.
+    PumpkinZone2SmallTimed,
+    /// Pumpkin Zone's boss course cleared as Small Mario without a checkpoint.
+    PumpkinBossSmallNoCheckpoint,
+    /// Mario Zone 1 cleared as Small Mario with over 340 seconds left.
+    MarioZone1SmallTimed,
+    /// Mario Zone's boss course cleared as Small Mario without a checkpoint.
+    MarioBossSmallNoCheckpoint,
+    /// Turtle Zone's boss course cleared as Small Mario without a checkpoint.
+    TurtleBossSmallNoCheckpoint,
+    /// Turtle Zone 2 cleared as Small Mario with over 530 seconds left.
+    TurtleZone2SmallTimed,
+    /// Wario beaten as Small Mario with over 650 seconds left.
+    CastleSmallTimed,
+    /// The Game Over screen played Totaka's Song.
+    HearTotakaSong,
 }
 
-impl AchievementId {
-    /// The stable local id (also the persisted settings value).
-    pub const fn id(self) -> u32 {
-        self as u32
+impl Achievement {
+    /// The Recomp Achievements event name the hosted list maps to this
+    /// achievement. Stable: renaming one orphans it in the list.
+    pub const fn event(self) -> &'static str {
+        match self {
+            Achievement::TreeZoneCoin => "clear_tree_zone",
+            Achievement::SpaceZoneCoin => "clear_space_zone",
+            Achievement::MacroZoneCoin => "clear_macro_zone",
+            Achievement::PumpkinZoneCoin => "clear_pumpkin_zone",
+            Achievement::MarioZoneCoin => "clear_mario_zone",
+            Achievement::TurtleZoneCoin => "clear_turtle_zone",
+            Achievement::AllGoldenCoins => "all_golden_coins",
+            Achievement::BeatWario => "beat_wario",
+            Achievement::Defeat99Enemies => "defeat_99_enemies",
+            Achievement::Reach20Lives => "reach_20_lives",
+            Achievement::Carry999Coins => "carry_999_coins",
+            Achievement::AllSecretCourses => "clear_all_secret_courses",
+            Achievement::AllExits => "clear_all_exits",
+            Achievement::TreeZone3SmallTimed => "tree_zone_3_small_timed",
+            Achievement::TreeBossSmallNoCheckpoint => "tree_boss_small_no_checkpoint",
+            Achievement::SpaceZone1SmallTimed => "space_zone_1_small_timed",
+            Achievement::SpaceBossSmallNoCheckpoint => "space_boss_small_no_checkpoint",
+            Achievement::MacroZone3SmallTimed => "macro_zone_3_small_timed",
+            Achievement::MacroBossSmallNoCheckpoint => "macro_boss_small_no_checkpoint",
+            Achievement::PumpkinZone1SmallTimed => "pumpkin_zone_1_small_timed",
+            Achievement::PumpkinZone2SmallTimed => "pumpkin_zone_2_small_timed",
+            Achievement::PumpkinBossSmallNoCheckpoint => "pumpkin_boss_small_no_checkpoint",
+            Achievement::MarioZone1SmallTimed => "mario_zone_1_small_timed",
+            Achievement::MarioBossSmallNoCheckpoint => "mario_boss_small_no_checkpoint",
+            Achievement::TurtleBossSmallNoCheckpoint => "turtle_boss_small_no_checkpoint",
+            Achievement::TurtleZone2SmallTimed => "turtle_zone_2_small_timed",
+            Achievement::CastleSmallTimed => "castle_small_timed",
+            Achievement::HearTotakaSong => "hear_totaka_song",
+        }
     }
 
-    /// Parse a persisted local id. Unknown values are ignored, so an old save
-    /// containing a removed id cannot corrupt the tracker.
-    pub fn from_id(id: u32) -> Option<Self> {
-        let index = id.checked_sub(FIRST_ACHIEVEMENT_ID)? as usize;
-        ALL_ACHIEVEMENTS.get(index).copied()
-    }
-
-    /// All achievements, in id order.
-    pub const fn all() -> &'static [AchievementId] {
+    /// All achievements, in declaration order.
+    pub const fn all() -> &'static [Achievement] {
         ALL_ACHIEVEMENTS
     }
-
-    /// Title, description, point value and optional local badge key.
-    pub fn metadata(self) -> &'static AchievementMetadata {
-        &METADATA[(self.id() - FIRST_ACHIEVEMENT_ID) as usize]
-    }
-
-    /// Point value of this achievement.
-    pub fn points(self) -> u32 {
-        self.metadata().points
-    }
 }
 
-/// Static achievement text. `badge` is an optional local asset key; the crate
-/// bundles no artwork, so it is `None`. It is never an official badge name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AchievementMetadata {
-    pub title: &'static str,
-    pub description: &'static str,
-    pub points: u32,
-    pub badge: Option<&'static str>,
-}
-
-const METADATA: [AchievementMetadata; 28] = [
-    AchievementMetadata {
-        title: "Branching Out",
-        description: "Complete the Tree Zone",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Where No Plumber Has Gone Before",
-        description: "Complete the Space Zone",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "The Big House",
-        description: "Complete the Macro Zone",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Trick or Treat!",
-        description: "Complete the Pumpkin Zone",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "It's A Me!",
-        description: "Complete the Mario Zone",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Shell Shock",
-        description: "Complete the Turtle Zone",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Here Comes the Landlord",
-        description: "Collect all 6 Golden Coins",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Wario Is Not Welcome",
-        description: "Defeat Wario and get your castle back",
-        points: 25,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Make 'Em See Stars",
-        description: "Defeat 99 enemies",
-        points: 3,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Heart to Heart",
-        description: "Earn 20 lives without a 99up",
-        points: 4,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Prosperous Plumber",
-        description: "Collect 999 coins",
-        points: 5,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Shhh... Don't Tell!",
-        description: "Beat all 6 secret levels",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Master of Mario Land",
-        description: "Complete all 31 exits",
-        points: 25,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Tree Trek",
-        description:
-            "Beat Tree Zone 3 as Small Mario with over 340 seconds left - the level is on the left!",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "The Big Bird's Challenge",
-        description: "Beat Tree Zone's boss level checkpointless as Small Mario",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Space Sprint",
-        description: "Beat Space Zone 1 as Small Mario with over 625 seconds left",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Tatanga's Challenge",
-        description: "Beat Space Zone's boss level checkpointless as Small Mario",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Macro March",
-        description: "Beat Macro Zone 3 as Small Mario with over 330 seconds left",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "The Sewer Rat's Challenge",
-        description: "Beat Macro Zone's boss level checkpointless as Small Mario",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Pumpkin Promenade I",
-        description: "Beat Pumpkin Zone 1 as Small Mario with over 445 seconds left",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Pumpkin Promenade II",
-        description: "Beat Pumpkin Zone 2 as Small Mario with over 320 seconds left",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "The Witch's Challenge",
-        description: "Beat Pumpkin Zone's boss level checkpointless as Small Mario",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Go Go Mario!",
-        description: "Beat Mario Zone 1 as Small Mario with over 340 seconds left",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "The Three Little Pigs' Challenge",
-        description: "Beat Mario Zone's boss level checkpointless as Small Mario",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "The Octopus' Challenge",
-        description: "Beat Turtle Zone's boss level checkpointless as Small Mario",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Turtle Trot",
-        description: "Beat Turtle Zone 2 as Small Mario with over 530 seconds left",
-        points: 10,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Wario's Challenge",
-        description: "Beat Mario's Castle as Small Mario with over 650 seconds left",
-        points: 25,
-        badge: None,
-    },
-    AchievementMetadata {
-        title: "Misery Loves Melody",
-        description: "Listen to Totaka's Song",
-        points: 5,
-        badge: None,
-    },
+/// All achievements, in declaration order. The `events_are_unique_and_listed`
+/// test keeps this in step with the enum and the draft list.
+pub const ALL_ACHIEVEMENTS: &[Achievement] = &[
+    Achievement::TreeZoneCoin,
+    Achievement::SpaceZoneCoin,
+    Achievement::MacroZoneCoin,
+    Achievement::PumpkinZoneCoin,
+    Achievement::MarioZoneCoin,
+    Achievement::TurtleZoneCoin,
+    Achievement::AllGoldenCoins,
+    Achievement::BeatWario,
+    Achievement::Defeat99Enemies,
+    Achievement::Reach20Lives,
+    Achievement::Carry999Coins,
+    Achievement::AllSecretCourses,
+    Achievement::AllExits,
+    Achievement::TreeZone3SmallTimed,
+    Achievement::TreeBossSmallNoCheckpoint,
+    Achievement::SpaceZone1SmallTimed,
+    Achievement::SpaceBossSmallNoCheckpoint,
+    Achievement::MacroZone3SmallTimed,
+    Achievement::MacroBossSmallNoCheckpoint,
+    Achievement::PumpkinZone1SmallTimed,
+    Achievement::PumpkinZone2SmallTimed,
+    Achievement::PumpkinBossSmallNoCheckpoint,
+    Achievement::MarioZone1SmallTimed,
+    Achievement::MarioBossSmallNoCheckpoint,
+    Achievement::TurtleBossSmallNoCheckpoint,
+    Achievement::TurtleZone2SmallTimed,
+    Achievement::CastleSmallTimed,
+    Achievement::HearTotakaSong,
 ];
-
-/// All achievements, in id order. Kept in lockstep with the enum by the
-/// `metadata_table_matches_enum` test.
-pub const ALL_ACHIEVEMENTS: &[AchievementId] = &[
-    AchievementId::BranchingOut,
-    AchievementId::WhereNoPlumberGoneBefore,
-    AchievementId::TheBigHouse,
-    AchievementId::TrickOrTreat,
-    AchievementId::ItsAMe,
-    AchievementId::ShellShock,
-    AchievementId::HereComesTheLandlord,
-    AchievementId::WarioIsNotWelcome,
-    AchievementId::MakeEmSeeStars,
-    AchievementId::HeartToHeart,
-    AchievementId::ProsperousPlumber,
-    AchievementId::ShhhDontTell,
-    AchievementId::MasterOfMarioLand,
-    AchievementId::TreeTrek,
-    AchievementId::BigBirdsChallenge,
-    AchievementId::SpaceSprint,
-    AchievementId::TatangasChallenge,
-    AchievementId::MacroMarch,
-    AchievementId::SewerRatsChallenge,
-    AchievementId::PumpkinPromenade1,
-    AchievementId::PumpkinPromenade2,
-    AchievementId::WitchsChallenge,
-    AchievementId::GoGoMario,
-    AchievementId::ThreeLittlePigsChallenge,
-    AchievementId::OctopusChallenge,
-    AchievementId::TurtleTrot,
-    AchievementId::WariosChallenge,
-    AchievementId::MiseryLovesMelody,
-];
-
-impl From<AchievementId> for u32 {
-    fn from(id: AchievementId) -> Self {
-        id.id()
-    }
-}
-
-impl TryFrom<u32> for AchievementId {
-    type Error = ();
-
-    fn try_from(id: u32) -> Result<Self, Self::Error> {
-        Self::from_id(id).ok_or(())
-    }
-}
 
 /// A typed gameplay fact the tracker observes. Runtime emits these from native
 /// state; it never inspects the tracker's internals.
@@ -469,7 +302,7 @@ pub enum GameEvent {
     /// The coin counter reached `total_coins` (decimal, 0..=999, not lifetime).
     CoinsUpdated { total_coins: u16 },
     /// A life total changed. `new_lives` is decimal; `is_99up` marks a 99-up
-    /// jump, which invalidates `Heart to Heart`.
+    /// jump, which invalidates [`Achievement::Reach20Lives`].
     LivesEarned { new_lives: u8, is_99up: bool },
     /// A regular enemy was defeated. Boss parts are not counted.
     EnemyDefeated,
@@ -480,14 +313,14 @@ pub enum GameEvent {
 /// Incremental achievement observer.
 ///
 /// `observe` returns only achievements unlocked by that call, in a stable
-/// order, and never returns an id twice. `restore_unlocked*` rebuilds a
-/// tracker from persisted ids without re-emitting events.
+/// order, and never returns one twice. `restore_unlocked` carries unlocks
+/// into a fresh tracker without re-emitting them.
 #[derive(Debug, Clone, Default)]
 pub struct AchievementTracker {
-    unlocked: BTreeSet<AchievementId>,
+    unlocked: BTreeSet<Achievement>,
     enemies_defeated: u32,
     lives_peak: u8,
-    /// `Heart to Heart` is a per-run criterion. A 99-up inflates the counter, so
+    /// [`Achievement::Reach20Lives`] is a per-run criterion. A 99-up inflates the counter, so
     /// no later ordinary `LivesEarned` event in this tracker's lifetime may
     /// satisfy it; a new run must start from a fresh tracker.
     heart_disqualified: bool,
@@ -500,34 +333,21 @@ impl AchievementTracker {
     }
 
     /// Achievements unlocked so far, in id order.
-    pub fn unlocked(&self) -> &BTreeSet<AchievementId> {
+    pub fn unlocked(&self) -> &BTreeSet<Achievement> {
         &self.unlocked
     }
 
-    pub fn is_unlocked(&self, id: AchievementId) -> bool {
+    pub fn is_unlocked(&self, id: Achievement) -> bool {
         self.unlocked.contains(&id)
     }
 
-    /// Restore a persisted set of achievements.
-    pub fn restore_unlocked<I: IntoIterator<Item = AchievementId>>(&mut self, ids: I) {
+    /// Mark achievements as already unlocked so they are not reported again.
+    pub fn restore_unlocked<I: IntoIterator<Item = Achievement>>(&mut self, ids: I) {
         self.unlocked.extend(ids);
     }
 
-    /// Restore persisted `u32` ids, ignoring unknown values. Returns how many
-    /// supplied entries resolved to a known achievement.
-    pub fn restore_unlocked_ids<I: IntoIterator<Item = u32>>(&mut self, ids: I) -> usize {
-        let mut recognised = 0;
-        for id in ids {
-            if let Some(achievement) = AchievementId::from_id(id) {
-                self.unlocked.insert(achievement);
-                recognised += 1;
-            }
-        }
-        recognised
-    }
-
     /// Evaluate `event`, returning the achievements this call newly unlocked.
-    pub fn observe(&mut self, event: &GameEvent) -> Vec<AchievementId> {
+    pub fn observe(&mut self, event: &GameEvent) -> Vec<Achievement> {
         let mut newly = Vec::new();
         match *event {
             GameEvent::LevelClear {
@@ -544,13 +364,13 @@ impl AchievementTracker {
                     // Wario's Castle has no goal bell, but some runtimes report
                     // the castle as a level clear; accept either path.
                     if level == level_id::WARIO_CASTLE && seconds_left > 650 {
-                        self.grant(AchievementId::WariosChallenge, &mut newly);
+                        self.grant(Achievement::CastleSmallTimed, &mut newly);
                     }
                 }
                 if is_secret_level(level) {
                     self.secret_levels_cleared.insert(level);
                     if self.secret_levels_cleared.len() >= SECRET_LEVEL_COUNT {
-                        self.grant(AchievementId::ShhhDontTell, &mut newly);
+                        self.grant(Achievement::AllSecretCourses, &mut newly);
                     }
                 }
             }
@@ -563,12 +383,12 @@ impl AchievementTracker {
                 let small = powerup == POWERUP_SMALL;
                 let checkpointless = !checkpoint_used;
                 let id = match boss {
-                    boss_id::BIG_BIRD => Some(AchievementId::BigBirdsChallenge),
-                    boss_id::WITCH => Some(AchievementId::WitchsChallenge),
-                    boss_id::THREE_PIGS => Some(AchievementId::ThreeLittlePigsChallenge),
-                    boss_id::OCTOPUS => Some(AchievementId::OctopusChallenge),
-                    boss_id::TATANGA => Some(AchievementId::TatangasChallenge),
-                    boss_id::SEWER_RAT => Some(AchievementId::SewerRatsChallenge),
+                    boss_id::BIG_BIRD => Some(Achievement::TreeBossSmallNoCheckpoint),
+                    boss_id::WITCH => Some(Achievement::PumpkinBossSmallNoCheckpoint),
+                    boss_id::THREE_PIGS => Some(Achievement::MarioBossSmallNoCheckpoint),
+                    boss_id::OCTOPUS => Some(Achievement::TurtleBossSmallNoCheckpoint),
+                    boss_id::TATANGA => Some(Achievement::SpaceBossSmallNoCheckpoint),
+                    boss_id::SEWER_RAT => Some(Achievement::MacroBossSmallNoCheckpoint),
                     _ => None,
                 };
                 if small && checkpointless {
@@ -577,9 +397,9 @@ impl AchievementTracker {
                     }
                 }
                 if boss == boss_id::WARIO {
-                    self.grant(AchievementId::WarioIsNotWelcome, &mut newly);
+                    self.grant(Achievement::BeatWario, &mut newly);
                     if small && seconds_left > 650 {
-                        self.grant(AchievementId::WariosChallenge, &mut newly);
+                        self.grant(Achievement::CastleSmallTimed, &mut newly);
                     }
                 }
             }
@@ -589,19 +409,19 @@ impl AchievementTracker {
                 }
             }
             GameEvent::AllGoldenCoinsHeld => {
-                self.grant(AchievementId::HereComesTheLandlord, &mut newly);
+                self.grant(Achievement::AllGoldenCoins, &mut newly);
             }
             GameEvent::WarioDefeated => {
-                self.grant(AchievementId::WarioIsNotWelcome, &mut newly);
+                self.grant(Achievement::BeatWario, &mut newly);
             }
             GameEvent::ExitCountUpdated { tally } => {
                 if tally >= EXITS_REQUIRED {
-                    self.grant(AchievementId::MasterOfMarioLand, &mut newly);
+                    self.grant(Achievement::AllExits, &mut newly);
                 }
             }
             GameEvent::CoinsUpdated { total_coins } => {
                 if total_coins >= COINS_REQUIRED {
-                    self.grant(AchievementId::ProsperousPlumber, &mut newly);
+                    self.grant(Achievement::Carry999Coins, &mut newly);
                 }
             }
             GameEvent::LivesEarned { new_lives, is_99up } => {
@@ -610,24 +430,24 @@ impl AchievementTracker {
                 } else if !self.heart_disqualified {
                     self.lives_peak = self.lives_peak.max(new_lives);
                     if self.lives_peak >= LIVES_REQUIRED {
-                        self.grant(AchievementId::HeartToHeart, &mut newly);
+                        self.grant(Achievement::Reach20Lives, &mut newly);
                     }
                 }
             }
             GameEvent::EnemyDefeated => {
                 self.enemies_defeated = self.enemies_defeated.saturating_add(1);
                 if self.enemies_defeated >= ENEMIES_REQUIRED {
-                    self.grant(AchievementId::MakeEmSeeStars, &mut newly);
+                    self.grant(Achievement::Defeat99Enemies, &mut newly);
                 }
             }
             GameEvent::TotakaSongPlayed => {
-                self.grant(AchievementId::MiseryLovesMelody, &mut newly);
+                self.grant(Achievement::HearTotakaSong, &mut newly);
             }
         }
         newly
     }
 
-    fn grant(&mut self, id: AchievementId, newly: &mut Vec<AchievementId>) {
+    fn grant(&mut self, id: Achievement, newly: &mut Vec<Achievement>) {
         if self.unlocked.insert(id) {
             newly.push(id);
         }
@@ -636,28 +456,28 @@ impl AchievementTracker {
 
 /// The timer achievement for a regular level, if `seconds_left` clears its
 /// "over N" threshold. Levels without a speed-run achievement return `None`.
-fn speed_run_achievement(level: u8, seconds_left: u16) -> Option<AchievementId> {
+fn speed_run_achievement(level: u8, seconds_left: u16) -> Option<Achievement> {
     match level {
-        level_id::PUMPKIN_ZONE_1 if seconds_left > 445 => Some(AchievementId::PumpkinPromenade1),
-        level_id::PUMPKIN_ZONE_2 if seconds_left > 320 => Some(AchievementId::PumpkinPromenade2),
-        level_id::TREE_ZONE_3 if seconds_left > 340 => Some(AchievementId::TreeTrek),
-        level_id::SPACE_ZONE_1 if seconds_left > 625 => Some(AchievementId::SpaceSprint),
-        level_id::MACRO_ZONE_3 if seconds_left > 330 => Some(AchievementId::MacroMarch),
-        level_id::MARIO_ZONE_1 if seconds_left > 340 => Some(AchievementId::GoGoMario),
-        level_id::TURTLE_ZONE_2 if seconds_left > 530 => Some(AchievementId::TurtleTrot),
+        level_id::PUMPKIN_ZONE_1 if seconds_left > 445 => Some(Achievement::PumpkinZone1SmallTimed),
+        level_id::PUMPKIN_ZONE_2 if seconds_left > 320 => Some(Achievement::PumpkinZone2SmallTimed),
+        level_id::TREE_ZONE_3 if seconds_left > 340 => Some(Achievement::TreeZone3SmallTimed),
+        level_id::SPACE_ZONE_1 if seconds_left > 625 => Some(Achievement::SpaceZone1SmallTimed),
+        level_id::MACRO_ZONE_3 if seconds_left > 330 => Some(Achievement::MacroZone3SmallTimed),
+        level_id::MARIO_ZONE_1 if seconds_left > 340 => Some(Achievement::MarioZone1SmallTimed),
+        level_id::TURTLE_ZONE_2 if seconds_left > 530 => Some(Achievement::TurtleZone2SmallTimed),
         _ => None,
     }
 }
 
 /// The zone-completion achievement for a golden-coin index, in ROM order.
-fn zone_achievement(coin_index: u8) -> Option<AchievementId> {
+fn zone_achievement(coin_index: u8) -> Option<Achievement> {
     match coin_index {
-        0 => Some(AchievementId::BranchingOut),
-        1 => Some(AchievementId::TrickOrTreat),
-        2 => Some(AchievementId::ItsAMe),
-        3 => Some(AchievementId::ShellShock),
-        4 => Some(AchievementId::WhereNoPlumberGoneBefore),
-        5 => Some(AchievementId::TheBigHouse),
+        0 => Some(Achievement::TreeZoneCoin),
+        1 => Some(Achievement::PumpkinZoneCoin),
+        2 => Some(Achievement::MarioZoneCoin),
+        3 => Some(Achievement::TurtleZoneCoin),
+        4 => Some(Achievement::SpaceZoneCoin),
+        5 => Some(Achievement::MacroZoneCoin),
         _ => None,
     }
 }

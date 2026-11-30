@@ -100,8 +100,8 @@ suspend ticking independently of the original game's pause. Confirmation/binding
 buttons wait for release; short taps survive to the next tick, opposite directions
 cancel consistently. Debug stepping advances one outer session tick.
 
-Settings pages: Display, Audio, Controls, Mods, Game, Achievements, Debug.
-PgUp/PgDn or LB/RB switches pages; left/right changes choices, Enter/click advances them. Escape
+Settings pages: Display, Audio, Controls, Mods, Game, Debug. PgUp/PgDn or LB/RB
+switches pages; left/right changes choices, Enter/click advances them. Escape
 cancels binding capture; conflicts/reserved shortcuts are reported. Bindings use
 physical key positions; changing one device retains the other's bindings.
 
@@ -141,30 +141,32 @@ retained until explicitly reset. CLI `sml2.sav` is separate: use `--save ./sml2.
 to select it deliberately. `--config FILE`, `--save FILE`, `--scale 1..8` and
 `--fullscreen` override startup choices.
 
-### Local achievements
+### Recomp Achievements
 
-**Settings → Achievements** lists 28 challenges worth 302 local points, their
-criteria, completion status and UTC unlock timestamps. Native gameplay events
-evaluate the challenges; there is no emulated memory bus or achievement library.
-Each new unlock queues a gold-bordered banner for four seconds. Disable
-**Unlock banners** to hide notifications without disabling tracking.
+Started from RecompLauncher, the game reports achievements to
+[Recomp Achievements](https://github.com/elripalda/RecompAchievements) as an
+*events* source. The launcher sets `RL_SESSION` to a Unix socket (Linux, macOS)
+or named pipe (Windows); `crates/sml2-desktop/src/recomp_achievements.rs`
+speaks the SDK's channel (format 1, one JSON object per line) natively, without
+the C library. It sends:
 
-Unlocks are saved immediately in the existing settings file and restored when
-the game loads. They are shared across the device's save slots and are not
-retroactively inferred from an old game save. Unreadable settings retain the
-existing protection against overwriting; save errors are reported in the menu.
-Unfinished enemy/secret-course/life progress belongs to the current run, not
-the persistent unlock history.
+- `hello` once, with console `gb`, no memory rules and the game's version;
+- `event` with a name such as `mario_zone_1_small_timed` when a condition in
+  `sml2_core::achievements` is met (once per run; repeats are harmless);
+- `save_loaded` when a save record is applied, including the one loaded at
+  startup;
+- `casual` once each for `debug` (any Debug page tool) and `frame_step` (F3).
 
-These challenges mirror the public Super Mario Land 2 achievement list, but
-their identifiers and points are local. No credentials are stored, nothing is
-uploaded, and neither RetroAchievements synchronization nor official Hardcore
-compatibility is provided. RetroAchievements'
-[standalone policy](https://docs.retroachievements.org/general/standalone-support.html)
-excludes unofficial ports. Badge artwork is not bundled.
+The launcher shows the toast, keeps the unlocks and decides Ranked or Casual.
+The game stores no achievement state, never talks to a server, and does nothing
+without `RL_SESSION`. Run-scoped counters (99 enemies, 20 lives, the six secret
+courses) restart on a save load, a Game Over or a relaunch.
 
-For a bounded native-window inspection of this page, add `--achievements` to
-the smoke command below.
+The hosted list maps event names to titles, descriptions and points. The draft
+is [`recomp-achievements.json`](recomp-achievements.json): original titles on
+the 5/10/25/50 scale, ids in `Achievement` declaration order. A core test keeps
+its events in step with the enum. Submit or edit it in the RecompStore hub;
+its `game` id and `versions` range are placeholders until the hub assigns them.
 
 ## Scenery
 

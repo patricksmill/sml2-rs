@@ -1,16 +1,27 @@
 //! Runtime achievement observation.
 //!
 //! [`SessionAchievements`] turns the native gameplay state into the typed
-//! [`GameEvent`]s that [`sml2_core::achievements::AchievementTracker`] evaluates.
-//! It never looks at RetroAchievements or an emulated memory bus, and it never
-//! allocates while a frame merely passes without unlocking anything: the fixed
-//! defeat baseline and the pending-unlock vector only grow when `observe`
-//! reports a new id.
+//! [`GameEvent`]s that [`sml2_core::achievements::AchievementTracker`] evaluates,
+//! and queues [`AchievementReport`]s for the host to pass to Recomp
+//! Achievements. It never reads an emulated memory bus, and it never allocates
+//! while a frame merely passes without unlocking anything: the pending vector
+//! only grows when `observe` reports a new unlock or a save loads.
 
-use sml2_core::achievements::{AchievementId, AchievementTracker, GameEvent};
+use sml2_core::achievements::{Achievement, AchievementTracker, GameEvent};
 use sml2_core::audio::driver::SoundDriver;
 
 use super::{LevelContext, SessionState};
+
+/// Something the host reports to Recomp Achievements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AchievementReport {
+    /// A condition was met this run. Reported once per run; the launcher keeps
+    /// the unlock, so a repeat in a later run is harmless.
+    Unlocked(Achievement),
+    /// A save record was loaded. Unlocks in a burst right after this count as
+    /// Casual, not Ranked.
+    SaveLoaded,
+}
 
 /// Offsets into `sLevelProgress` of the six golden coins in the ROM's
 /// `PlayerSim::GOLDEN_COINS` fold order: Tree, Pumpkin, Mario, Turtle, Space,
@@ -30,7 +41,7 @@ const TOTAKA_SECTION_PTR: u16 = 0x5CE8;
 #[derive(Default)]
 pub struct SessionAchievements {
     tracker: AchievementTracker,
-    pending: Vec<AchievementId>,
+    pending: Vec<AchievementReport>,
 
     // Current level attempt.
     level_clear_emitted: bool,
@@ -60,20 +71,18 @@ pub struct SessionAchievements {
 }
 
 impl SessionAchievements {
-    pub fn take_events(&mut self) -> Vec<AchievementId> {
+    pub fn take_reports(&mut self) -> Vec<AchievementReport> {
         std::mem::take(&mut self.pending)
     }
 
-    pub fn restore<I: IntoIterator<Item = u32>>(&mut self, ids: I) -> usize {
-        self.tracker.restore_unlocked_ids(ids)
-    }
-
-    pub fn is_unlocked(&self, id: AchievementId) -> bool {
-        self.tracker.is_unlocked(id)
+    /// A save record was applied: report it and start a fresh run.
+    pub fn save_loaded(&mut self) {
+        self.pending.push(AchievementReport::SaveLoaded);
+        self.reset_run();
     }
 
     /// A new run (save load or Game Over) starts with a fresh core tracker so
-    /// `Heart to Heart`'s 99-up disqualification and its counters do not leak
+    /// [`Achievement::Reach20Lives`]'s 99-up disqualification and its counters do not leak
     /// across runs. Unlocked ids are preserved.
     pub fn reset_run(&mut self) {
         let unlocked = self.tracker.unlocked().clone();
@@ -119,7 +128,8 @@ impl SessionAchievements {
     fn observe(&mut self, event: GameEvent) {
         let newly = self.tracker.observe(&event);
         if !newly.is_empty() {
-            self.pending.extend(newly);
+            self.pending
+                .extend(newly.into_iter().map(AchievementReport::Unlocked));
         }
     }
 
@@ -192,7 +202,7 @@ impl SessionAchievements {
         }
         // Final-form Wario ends through the phase exit; keep the event reachable
         // even if the clear flag was already consumed on an earlier frame. The
-        // fallback still emits the timed BossDefeat so WariosChallenge sees the
+        // fallback still emits the timed BossDefeat so CastleSmallTimed sees the
         // remaining-seconds condition, not just the WarioDefeated grant.
         if wario_final && !self.wario_event_emitted {
             self.wario_event_emitted = true;
@@ -278,8 +288,8 @@ impl SessionAchievements {
         } else {
             self.golden_initialized = true;
             if mask.count_ones() == 6 {
-                // A loaded save may already hold all six; the local unlock
-                // cache is the source for that, not a new award.
+                // A loaded save may already hold all six; that is not a new
+                // award, and the launcher already has the unlock.
                 self.all_coins_emitted = true;
             }
         }
@@ -440,6 +450,17 @@ mod tests {
     use super::*;
     use crate::session::{Session, SessionAssets};
 
+    fn unlocked(achievements: &mut SessionAchievements) -> Vec<Achievement> {
+        achievements
+            .take_reports()
+            .into_iter()
+            .filter_map(|report| match report {
+                AchievementReport::Unlocked(achievement) => Some(achievement),
+                AchievementReport::SaveLoaded => None,
+            })
+            .collect()
+    }
+
     fn assets() -> SessionAssets {
         SessionAssets::load().expect("session assets must load")
     }
@@ -459,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn level_clear_bcd_timer_unlocks_go_go_mario() {
+    fn level_clear_bcd_timer_unlocks_mario_zone_1_timed() {
         let (mut session, mut achievements) = level(10);
         let SessionState::InLevel(ctx) = &mut session.state else {
             panic!("level context");
@@ -467,13 +488,11 @@ mod tests {
         ctx.sim.level_timer.high = 0x03;
         ctx.sim.level_timer.low = 0x45; // 345 > 340
         achievements.on_level_clear(ctx);
-        assert!(achievements
-            .take_events()
-            .contains(&AchievementId::GoGoMario));
+        assert!(unlocked(&mut achievements).contains(&Achievement::MarioZone1SmallTimed));
     }
 
     #[test]
-    fn level_clear_at_340_seconds_does_not_unlock_go_go_mario() {
+    fn level_clear_at_340_seconds_does_not_unlock_mario_zone_1_timed() {
         let (mut session, mut achievements) = level(10);
         let SessionState::InLevel(ctx) = &mut session.state else {
             panic!("level context");
@@ -481,9 +500,7 @@ mod tests {
         ctx.sim.level_timer.high = 0x03;
         ctx.sim.level_timer.low = 0x40; // exactly 340, threshold is > 340
         achievements.on_level_clear(ctx);
-        assert!(!achievements
-            .take_events()
-            .contains(&AchievementId::GoGoMario));
+        assert!(!unlocked(&mut achievements).contains(&Achievement::MarioZone1SmallTimed));
     }
 
     #[test]
@@ -499,9 +516,7 @@ mod tests {
         ctx.sim.level_timer.low = 0x00;
         ctx.sim.level_progress_flags = 0x08;
         achievements.on_level_frame(ctx);
-        assert!(!achievements
-            .take_events()
-            .contains(&AchievementId::BigBirdsChallenge));
+        assert!(!unlocked(&mut achievements).contains(&Achievement::TreeBossSmallNoCheckpoint));
 
         let (mut session, mut achievements) = level(5);
         let SessionState::InLevel(ctx) = &mut session.state else {
@@ -512,9 +527,7 @@ mod tests {
         ctx.sim.powerup = 0;
         ctx.sim.level_progress_flags = 0;
         achievements.on_level_frame(ctx);
-        assert!(achievements
-            .take_events()
-            .contains(&AchievementId::BigBirdsChallenge));
+        assert!(unlocked(&mut achievements).contains(&Achievement::TreeBossSmallNoCheckpoint));
     }
 
     #[test]
@@ -529,7 +542,7 @@ mod tests {
         ctx.obj.boss_clear_flag = 0;
         ctx.cam.boss_fight_phase = 2;
         achievements.on_level_frame(ctx);
-        assert!(achievements.take_events().is_empty());
+        assert!(unlocked(&mut achievements).is_empty());
     }
 
     #[test]
@@ -545,9 +558,9 @@ mod tests {
         ctx.sim.level_timer.high = 0x09; // 900 > 650
         ctx.sim.level_timer.low = 0x00;
         achievements.on_level_frame(ctx);
-        let events = achievements.take_events();
-        assert!(events.contains(&AchievementId::WarioIsNotWelcome));
-        assert!(events.contains(&AchievementId::WariosChallenge));
+        let events = unlocked(&mut achievements);
+        assert!(events.contains(&Achievement::BeatWario));
+        assert!(events.contains(&Achievement::CastleSmallTimed));
     }
 
     #[test]
@@ -557,7 +570,7 @@ mod tests {
             panic!("level context");
         };
         // The fallback path has no clear flag; it must still emit the timed
-        // BossDefeat so WariosChallenge can unlock.
+        // BossDefeat so CastleSmallTimed can unlock.
         ctx.boss_definition = Some(8);
         ctx.obj.boss_clear_flag = 0;
         ctx.cam.boss_fight_phase = 3;
@@ -565,9 +578,9 @@ mod tests {
         ctx.sim.level_timer.high = 0x09;
         ctx.sim.level_timer.low = 0x00;
         achievements.on_level_frame(ctx);
-        let events = achievements.take_events();
-        assert!(events.contains(&AchievementId::WarioIsNotWelcome));
-        assert!(events.contains(&AchievementId::WariosChallenge));
+        let events = unlocked(&mut achievements);
+        assert!(events.contains(&Achievement::BeatWario));
+        assert!(events.contains(&Achievement::CastleSmallTimed));
     }
 
     #[test]
@@ -580,7 +593,7 @@ mod tests {
         ctx.obj.boss_clear_flag = 0;
         ctx.cam.boss_fight_phase = 2;
         achievements.on_level_frame(ctx);
-        assert!(achievements.take_events().is_empty());
+        assert!(unlocked(&mut achievements).is_empty());
     }
 
     #[test]
@@ -592,22 +605,18 @@ mod tests {
         achievements.on_level_frame(ctx); // establish the zero mask
         ctx.sim.level_progress[5] = 0x80;
         achievements.on_level_frame(ctx);
-        assert!(achievements
-            .take_events()
-            .contains(&AchievementId::BranchingOut));
+        assert!(unlocked(&mut achievements).contains(&Achievement::TreeZoneCoin));
     }
 
     #[test]
-    fn defeat_counter_in_ctx_unlocks_make_em_see_stars() {
+    fn defeat_counter_in_ctx_unlocks_defeat_99_enemies() {
         let (mut session, mut achievements) = level(0);
         let SessionState::InLevel(ctx) = &mut session.state else {
             panic!("level context");
         };
         ctx.obj.defeated = 99;
         achievements.on_level_frame(ctx);
-        assert!(achievements
-            .take_events()
-            .contains(&AchievementId::MakeEmSeeStars));
+        assert!(unlocked(&mut achievements).contains(&Achievement::Defeat99Enemies));
     }
 
     #[test]
@@ -636,27 +645,30 @@ mod tests {
         }));
         let mut achievements = SessionAchievements::default();
         achievements.after_advance(&state, &[0; 42], 0, &sound, 5, (0, 0));
-        assert!(achievements
-            .take_events()
-            .contains(&AchievementId::MiseryLovesMelody));
+        assert!(unlocked(&mut achievements).contains(&Achievement::HearTotakaSong));
     }
 
     #[test]
-    fn reset_run_keeps_unlocks_and_clears_disqualification() {
+    fn save_load_reports_and_keeps_unlocks_but_clears_disqualification() {
         let mut achievements = SessionAchievements::default();
-        achievements.restore([AchievementId::GoGoMario.id()]);
+        achievements
+            .tracker
+            .restore_unlocked([Achievement::MarioZone1SmallTimed]);
         achievements.observe(GameEvent::LivesEarned {
             new_lives: 99,
             is_99up: true,
         });
-        achievements.reset_run();
-        assert!(achievements.is_unlocked(AchievementId::GoGoMario));
+        achievements.save_loaded();
+        assert_eq!(achievements.take_reports(), [AchievementReport::SaveLoaded]);
+        assert!(
+            achievements
+                .tracker
+                .is_unlocked(Achievement::MarioZone1SmallTimed)
+        );
         achievements.observe(GameEvent::LivesEarned {
             new_lives: 20,
             is_99up: false,
         });
-        assert!(achievements
-            .take_events()
-            .contains(&AchievementId::HeartToHeart));
+        assert!(unlocked(&mut achievements).contains(&Achievement::Reach20Lives));
     }
 }

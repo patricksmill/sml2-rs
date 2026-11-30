@@ -23,8 +23,6 @@ pub struct Options {
     pub launch_library: bool,
     /// `--rom`: import this ROM before the game opens.
     pub rom: Option<PathBuf>,
-    /// Open Settings → Achievements on launch, for a focused UI smoke test.
-    pub open_achievements: bool,
 }
 impl Options {
     pub fn defaults() -> Result<Self, String> {
@@ -44,7 +42,6 @@ impl Options {
             screenshot: None,
             launch_library: false,
             rom: None,
-            open_achievements: false,
         })
     }
 

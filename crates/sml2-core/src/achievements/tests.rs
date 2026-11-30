@@ -25,41 +25,78 @@ fn boss(boss_id: u8, powerup: u8, checkpoint_used: bool, seconds_left: u16) -> G
     }
 }
 
-fn observe_one(event: GameEvent) -> Vec<AchievementId> {
+fn observe_one(event: GameEvent) -> Vec<Achievement> {
     AchievementTracker::new().observe(&event)
 }
 
 #[test]
-fn ids_round_trip_and_unknown_ids_are_rejected() {
-    for id in ALL_ACHIEVEMENTS.iter().copied() {
-        assert_eq!(AchievementId::from_id(id.id()), Some(id));
-        assert_eq!(AchievementId::try_from(id.id()), Ok(id));
-        assert_eq!(u32::from(id), id.id());
+fn events_are_unique_and_listed() {
+    let events: BTreeSet<&str> = ALL_ACHIEVEMENTS.iter().map(|a| a.event()).collect();
+    assert_eq!(
+        events.len(),
+        ALL_ACHIEVEMENTS.len(),
+        "event names are unique"
+    );
+    for event in &events {
+        assert!(
+            event
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+            "{event} is short snake_case"
+        );
     }
-    assert_eq!(AchievementId::from_id(FIRST_ACHIEVEMENT_ID - 1), None);
-    assert_eq!(AchievementId::from_id(LAST_ACHIEVEMENT_ID + 1), None);
-    assert_eq!(AchievementId::from_id(0), None);
-    assert!(AchievementId::try_from(0).is_err());
+
+    // The draft list maps every event once, in declaration order, on the
+    // point scale Recomp Achievements accepts.
+    let list: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../docs/recomp-achievements.json")).unwrap();
+    assert_eq!(list["source"], "events");
+    assert_eq!(list["console"], "gb");
+    let entries = list["achievements"].as_array().unwrap();
+    assert_eq!(entries.len(), ALL_ACHIEVEMENTS.len());
+    for (index, (entry, achievement)) in entries.iter().zip(ALL_ACHIEVEMENTS).enumerate() {
+        assert_eq!(entry["id"], index + 1);
+        assert_eq!(entry["event"], achievement.event());
+        assert!(matches!(entry["points"].as_u64(), Some(5 | 10 | 25 | 50)));
+        assert!(!entry["title"].as_str().unwrap().is_empty());
+        assert!(!entry["description"].as_str().unwrap().is_empty());
+    }
 }
 
 #[test]
 fn speed_run_thresholds_are_strictly_over_the_listed_value() {
     let cases = [
-        (level_id::TREE_ZONE_3, 340, AchievementId::TreeTrek),
+        (level_id::TREE_ZONE_3, 340, Achievement::TreeZone3SmallTimed),
         (
             level_id::PUMPKIN_ZONE_1,
             445,
-            AchievementId::PumpkinPromenade1,
+            Achievement::PumpkinZone1SmallTimed,
         ),
         (
             level_id::PUMPKIN_ZONE_2,
             320,
-            AchievementId::PumpkinPromenade2,
+            Achievement::PumpkinZone2SmallTimed,
         ),
-        (level_id::SPACE_ZONE_1, 625, AchievementId::SpaceSprint),
-        (level_id::MACRO_ZONE_3, 330, AchievementId::MacroMarch),
-        (level_id::MARIO_ZONE_1, 340, AchievementId::GoGoMario),
-        (level_id::TURTLE_ZONE_2, 530, AchievementId::TurtleTrot),
+        (
+            level_id::SPACE_ZONE_1,
+            625,
+            Achievement::SpaceZone1SmallTimed,
+        ),
+        (
+            level_id::MACRO_ZONE_3,
+            330,
+            Achievement::MacroZone3SmallTimed,
+        ),
+        (
+            level_id::MARIO_ZONE_1,
+            340,
+            Achievement::MarioZone1SmallTimed,
+        ),
+        (
+            level_id::TURTLE_ZONE_2,
+            530,
+            Achievement::TurtleZone2SmallTimed,
+        ),
     ];
     for (level, threshold, achievement) in cases {
         assert!(
@@ -86,20 +123,23 @@ fn speed_runs_require_small_mario_and_the_right_level() {
 fn speed_run_duplicates_are_suppressed() {
     let mut tracker = AchievementTracker::new();
     let event = level_clear(level_id::TREE_ZONE_3, POWERUP_SMALL, 341);
-    assert_eq!(tracker.observe(&event), vec![AchievementId::TreeTrek]);
+    assert_eq!(
+        tracker.observe(&event),
+        vec![Achievement::TreeZone3SmallTimed]
+    );
     assert!(tracker.observe(&event).is_empty());
-    assert!(tracker.is_unlocked(AchievementId::TreeTrek));
+    assert!(tracker.is_unlocked(Achievement::TreeZone3SmallTimed));
 }
 
 #[test]
 fn each_boss_maps_to_its_challenge_and_needs_no_checkpoint() {
     let cases = [
-        (boss_id::BIG_BIRD, AchievementId::BigBirdsChallenge),
-        (boss_id::WITCH, AchievementId::WitchsChallenge),
-        (boss_id::THREE_PIGS, AchievementId::ThreeLittlePigsChallenge),
-        (boss_id::OCTOPUS, AchievementId::OctopusChallenge),
-        (boss_id::TATANGA, AchievementId::TatangasChallenge),
-        (boss_id::SEWER_RAT, AchievementId::SewerRatsChallenge),
+        (boss_id::BIG_BIRD, Achievement::TreeBossSmallNoCheckpoint),
+        (boss_id::WITCH, Achievement::PumpkinBossSmallNoCheckpoint),
+        (boss_id::THREE_PIGS, Achievement::MarioBossSmallNoCheckpoint),
+        (boss_id::OCTOPUS, Achievement::TurtleBossSmallNoCheckpoint),
+        (boss_id::TATANGA, Achievement::SpaceBossSmallNoCheckpoint),
+        (boss_id::SEWER_RAT, Achievement::MacroBossSmallNoCheckpoint),
     ];
     for (boss_id, achievement) in cases {
         assert_eq!(
@@ -122,34 +162,31 @@ fn each_boss_maps_to_its_challenge_and_needs_no_checkpoint() {
 fn wario_defeat_unlocks_the_castle_and_time_challenge() {
     assert_eq!(
         observe_one(boss(boss_id::WARIO, POWERUP_SMALL, false, 651)),
-        vec![
-            AchievementId::WarioIsNotWelcome,
-            AchievementId::WariosChallenge
-        ]
+        vec![Achievement::BeatWario, Achievement::CastleSmallTimed]
     );
     assert_eq!(
         observe_one(boss(boss_id::WARIO, POWERUP_SMALL, false, 650)),
-        vec![AchievementId::WarioIsNotWelcome]
+        vec![Achievement::BeatWario]
     );
     assert_eq!(
         observe_one(boss(boss_id::WARIO, POWERUP_SMALL + 1, false, 999)),
-        vec![AchievementId::WarioIsNotWelcome]
+        vec![Achievement::BeatWario]
     );
     assert_eq!(
         observe_one(GameEvent::WarioDefeated),
-        vec![AchievementId::WarioIsNotWelcome]
+        vec![Achievement::BeatWario]
     );
 
     // The castle has no goal bell in the ROM, but accept a level clear too.
     assert_eq!(
         observe_one(level_clear(level_id::WARIO_CASTLE, POWERUP_SMALL, 651)),
-        vec![AchievementId::WariosChallenge]
+        vec![Achievement::CastleSmallTimed]
     );
 
     let mut tracker = AchievementTracker::new();
     assert_eq!(
         tracker.observe(&GameEvent::WarioDefeated),
-        vec![AchievementId::WarioIsNotWelcome]
+        vec![Achievement::BeatWario]
     );
     assert!(tracker.observe(&GameEvent::WarioDefeated).is_empty());
 }
@@ -157,12 +194,12 @@ fn wario_defeat_unlocks_the_castle_and_time_challenge() {
 #[test]
 fn golden_coins_unlock_their_zone_in_rom_order() {
     let expected = [
-        (0, AchievementId::BranchingOut),
-        (1, AchievementId::TrickOrTreat),
-        (2, AchievementId::ItsAMe),
-        (3, AchievementId::ShellShock),
-        (4, AchievementId::WhereNoPlumberGoneBefore),
-        (5, AchievementId::TheBigHouse),
+        (0, Achievement::TreeZoneCoin),
+        (1, Achievement::PumpkinZoneCoin),
+        (2, Achievement::MarioZoneCoin),
+        (3, Achievement::TurtleZoneCoin),
+        (4, Achievement::SpaceZoneCoin),
+        (5, Achievement::MacroZoneCoin),
     ];
     let mut tracker = AchievementTracker::new();
     for (index, achievement) in expected {
@@ -170,69 +207,77 @@ fn golden_coins_unlock_their_zone_in_rom_order() {
         assert_eq!(tracker.observe(&event), vec![achievement], "coin {index}");
         assert!(tracker.observe(&event).is_empty(), "coin {index} duplicate");
     }
-    assert!(tracker
-        .observe(&GameEvent::GoldenCoinAwarded { coin_index: 6 })
-        .is_empty());
+    assert!(
+        tracker
+            .observe(&GameEvent::GoldenCoinAwarded { coin_index: 6 })
+            .is_empty()
+    );
 }
 
 #[test]
-fn all_golden_coins_awards_the_landlord_once() {
+fn all_golden_coins_unlocks_once() {
     let mut tracker = AchievementTracker::new();
     assert_eq!(
         tracker.observe(&GameEvent::AllGoldenCoinsHeld),
-        vec![AchievementId::HereComesTheLandlord]
+        vec![Achievement::AllGoldenCoins]
     );
     assert!(tracker.observe(&GameEvent::AllGoldenCoinsHeld).is_empty());
 }
 
 #[test]
-fn master_of_mario_land_needs_31_decimal_exits() {
+fn all_exits_needs_31_decimal_exits() {
     assert!(observe_one(GameEvent::ExitCountUpdated { tally: 29 }).is_empty());
     assert!(observe_one(GameEvent::ExitCountUpdated { tally: 30 }).is_empty());
     assert_eq!(
         observe_one(GameEvent::ExitCountUpdated { tally: 31 }),
-        vec![AchievementId::MasterOfMarioLand]
+        vec![Achievement::AllExits]
     );
 }
 
 #[test]
-fn prosperous_plumber_needs_the_counter_to_reach_999() {
+fn carry_999_coins_needs_the_counter_to_reach_999() {
     assert!(observe_one(GameEvent::CoinsUpdated { total_coins: 998 }).is_empty());
     let mut tracker = AchievementTracker::new();
     assert_eq!(
         tracker.observe(&GameEvent::CoinsUpdated { total_coins: 999 }),
-        vec![AchievementId::ProsperousPlumber]
+        vec![Achievement::Carry999Coins]
     );
-    assert!(tracker
-        .observe(&GameEvent::CoinsUpdated { total_coins: 999 })
-        .is_empty());
+    assert!(
+        tracker
+            .observe(&GameEvent::CoinsUpdated { total_coins: 999 })
+            .is_empty()
+    );
 }
 
 #[test]
-fn heart_to_heart_counts_lives_and_99up_poisons_the_run() {
-    assert!(observe_one(GameEvent::LivesEarned {
-        new_lives: 19,
-        is_99up: false
-    })
-    .is_empty());
+fn reach_20_lives_counts_lives_and_99up_poisons_the_run() {
+    assert!(
+        observe_one(GameEvent::LivesEarned {
+            new_lives: 19,
+            is_99up: false
+        })
+        .is_empty()
+    );
     assert_eq!(
         observe_one(GameEvent::LivesEarned {
             new_lives: 20,
             is_99up: false
         }),
-        vec![AchievementId::HeartToHeart]
+        vec![Achievement::Reach20Lives]
     );
 
     // A 99-up never satisfies the criterion. The inflated baseline stays
     // disqualified for the rest of this tracker, so even a later ordinary gain
     // to 20 or above must not unlock it.
     let mut tracker = AchievementTracker::new();
-    assert!(tracker
-        .observe(&GameEvent::LivesEarned {
-            new_lives: 99,
-            is_99up: true
-        })
-        .is_empty());
+    assert!(
+        tracker
+            .observe(&GameEvent::LivesEarned {
+                new_lives: 99,
+                is_99up: true
+            })
+            .is_empty()
+    );
     for new_lives in [20, 21] {
         assert!(
             tracker
@@ -244,7 +289,7 @@ fn heart_to_heart_counts_lives_and_99up_poisons_the_run() {
             "ordinary gain to {new_lives} after a 99-up"
         );
     }
-    assert!(!tracker.is_unlocked(AchievementId::HeartToHeart));
+    assert!(!tracker.is_unlocked(Achievement::Reach20Lives));
 
     // An increment that jumps over 20 also counts, and never re-emits.
     let mut tracker = AchievementTracker::new();
@@ -253,36 +298,42 @@ fn heart_to_heart_counts_lives_and_99up_poisons_the_run() {
             new_lives: 42,
             is_99up: false
         }),
-        vec![AchievementId::HeartToHeart]
+        vec![Achievement::Reach20Lives]
     );
-    assert!(tracker
-        .observe(&GameEvent::LivesEarned {
-            new_lives: 10,
-            is_99up: false
-        })
-        .is_empty());
+    assert!(
+        tracker
+            .observe(&GameEvent::LivesEarned {
+                new_lives: 10,
+                is_99up: false
+            })
+            .is_empty()
+    );
 
     // A 99-up after the achievement is already earned does not relock it.
-    assert!(tracker
-        .observe(&GameEvent::LivesEarned {
-            new_lives: 99,
-            is_99up: true
-        })
-        .is_empty());
-    assert!(tracker.is_unlocked(AchievementId::HeartToHeart));
+    assert!(
+        tracker
+            .observe(&GameEvent::LivesEarned {
+                new_lives: 99,
+                is_99up: true
+            })
+            .is_empty()
+    );
+    assert!(tracker.is_unlocked(Achievement::Reach20Lives));
 }
 
 #[test]
-fn inflating_the_counter_with_a_99up_cannot_earn_heart_to_heart() {
+fn inflating_the_counter_with_a_99up_cannot_reach_20_lives() {
     // Main's review case: after the 99-up, an ordinary gain reports an
     // inflated total (98/99). It must not be credited as 20 earned lives.
     let mut tracker = AchievementTracker::new();
-    assert!(tracker
-        .observe(&GameEvent::LivesEarned {
-            new_lives: 99,
-            is_99up: true
-        })
-        .is_empty());
+    assert!(
+        tracker
+            .observe(&GameEvent::LivesEarned {
+                new_lives: 99,
+                is_99up: true
+            })
+            .is_empty()
+    );
     for new_lives in [98, 99] {
         assert!(
             tracker
@@ -294,23 +345,23 @@ fn inflating_the_counter_with_a_99up_cannot_earn_heart_to_heart() {
             "inflated ordinary total {new_lives} must stay locked"
         );
     }
-    assert!(!tracker.is_unlocked(AchievementId::HeartToHeart));
+    assert!(!tracker.is_unlocked(Achievement::Reach20Lives));
 }
 
 #[test]
-fn make_em_see_stars_counts_99_enemies_once() {
+fn defeat_99_enemies_counts_99_enemies_once() {
     let mut tracker = AchievementTracker::new();
     let mut unlocked = Vec::new();
     for count in 1..=99 {
         let newly = tracker.observe(&GameEvent::EnemyDefeated);
         if count == 99 {
-            assert_eq!(newly, vec![AchievementId::MakeEmSeeStars]);
+            assert_eq!(newly, vec![Achievement::Defeat99Enemies]);
             unlocked = newly;
         } else {
             assert!(newly.is_empty(), "enemy {count}");
         }
     }
-    assert_eq!(unlocked, vec![AchievementId::MakeEmSeeStars]);
+    assert_eq!(unlocked, vec![Achievement::Defeat99Enemies]);
     assert!(tracker.observe(&GameEvent::EnemyDefeated).is_empty());
 }
 
@@ -328,13 +379,15 @@ fn six_unique_secret_levels_are_required() {
         level_id::SECRET_TREE,
         level_id::SECRET_MACRO,
     ] {
-        assert!(tracker
-            .observe(&level_clear(level, POWERUP_SMALL, 1))
-            .is_empty());
+        assert!(
+            tracker
+                .observe(&level_clear(level, POWERUP_SMALL, 1))
+                .is_empty()
+        );
     }
     assert_eq!(
         tracker.observe(&level_clear(level_id::SECRET_PUMPKIN_5, POWERUP_SMALL, 1)),
-        vec![AchievementId::ShhhDontTell]
+        vec![Achievement::AllSecretCourses]
     );
     assert!(tracker.observe(&turtle).is_empty());
 
@@ -347,9 +400,11 @@ fn six_unique_secret_levels_are_required() {
         level_id::PUMPKIN_ZONE_1,
     ] {
         assert!(!is_secret_level(level));
-        assert!(tracker
-            .observe(&level_clear(level, POWERUP_SMALL, 1))
-            .is_empty());
+        assert!(
+            tracker
+                .observe(&level_clear(level, POWERUP_SMALL, 1))
+                .is_empty()
+        );
     }
     for level in SECRET_LEVEL_IDS {
         assert!(is_secret_level(level));
@@ -357,11 +412,11 @@ fn six_unique_secret_levels_are_required() {
 }
 
 #[test]
-fn totaka_song_unlocks_misery_loves_melody_once() {
+fn totaka_song_unlocks_once() {
     let mut tracker = AchievementTracker::new();
     assert_eq!(
         tracker.observe(&GameEvent::TotakaSongPlayed),
-        vec![AchievementId::MiseryLovesMelody]
+        vec![Achievement::HearTotakaSong]
     );
     assert!(tracker.observe(&GameEvent::TotakaSongPlayed).is_empty());
 }
@@ -369,35 +424,21 @@ fn totaka_song_unlocks_misery_loves_melody_once() {
 #[test]
 fn restore_unlocked_prevents_duplicate_event_grants() {
     let mut tracker = AchievementTracker::new();
-    tracker.restore_unlocked([AchievementId::GoGoMario, AchievementId::HeartToHeart]);
-    assert!(tracker.is_unlocked(AchievementId::GoGoMario));
-    assert!(tracker.is_unlocked(AchievementId::HeartToHeart));
+    tracker.restore_unlocked([Achievement::MarioZone1SmallTimed, Achievement::Reach20Lives]);
+    assert!(tracker.is_unlocked(Achievement::MarioZone1SmallTimed));
+    assert!(tracker.is_unlocked(Achievement::Reach20Lives));
     assert_eq!(tracker.unlocked().len(), 2);
-    assert!(tracker
-        .observe(&level_clear(level_id::MARIO_ZONE_1, POWERUP_SMALL, 500))
-        .is_empty());
-    assert!(tracker
-        .observe(&GameEvent::LivesEarned {
-            new_lives: 30,
-            is_99up: false
-        })
-        .is_empty());
-}
-
-#[test]
-fn restore_unlocked_ids_ignores_unknown_values_and_reports_recognised_entries() {
-    let mut tracker = AchievementTracker::new();
-    let recognised = tracker.restore_unlocked_ids([
-        AchievementId::BranchingOut.id(),
-        0,
-        AchievementId::TreeTrek.id(),
-        u32::MAX,
-        AchievementId::TreeTrek.id(),
-    ]);
-    assert_eq!(recognised, 3);
-    let expected: BTreeSet<AchievementId> = [AchievementId::BranchingOut, AchievementId::TreeTrek]
-        .into_iter()
-        .collect();
-    assert_eq!(tracker.unlocked(), &expected);
-    assert_eq!(tracker.restore_unlocked_ids([0, 42]), 0);
+    assert!(
+        tracker
+            .observe(&level_clear(level_id::MARIO_ZONE_1, POWERUP_SMALL, 500))
+            .is_empty()
+    );
+    assert!(
+        tracker
+            .observe(&GameEvent::LivesEarned {
+                new_lives: 30,
+                is_99up: false
+            })
+            .is_empty()
+    );
 }
