@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-11-30
+
+Pumpkin Zone map and boss scenery, RecompLauncher support with achievements, a connected Mario Zone 1, and a Wayland fullscreen fix.
+
 ### Added
 - RecompLauncher support: run from the launcher, the game keeps its settings,
   saves and imported ROM files in the launcher's data folder, accepts a ROM
