@@ -1611,10 +1611,7 @@ impl Session {
                                 .iter()
                                 .position(|&off| off == offset)
                             {
-                                // The boss hand-off wrote the coin's bit 7 into
-                                // `sLevelProgress`; `sLevelProgressFlags` is the
-                                // level-entry working copy and does not carry it.
-                                seq.coins[index] = ctx.sim.level_progress[offset];
+                                seq.coins[index] = ctx.sim.level_progress_flags;
                                 seq.golden_count =
                                     sml2_core::castle_sequence::CastleSequence::count_coins(
                                         &seq.coins,
@@ -1622,7 +1619,7 @@ impl Session {
                             }
                             seq.state = sml2_core::castle_sequence::STATE_REVEAL_D;
                             self.castle_progress = ctx.sim.level_progress;
-                            self.castle_progress[offset] = ctx.sim.level_progress[offset];
+                            self.castle_progress[offset] = ctx.sim.level_progress_flags;
                             self.castle_return = Some((
                                 target_screen,
                                 target_node,

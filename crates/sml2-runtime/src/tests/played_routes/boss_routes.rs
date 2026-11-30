@@ -287,8 +287,10 @@ fn level14_boss_clear_starts_the_clear_song_once_through_the_castle() {
     let mut first_start = None;
     let mut prev_song = 0;
     let mut saw_castle = false;
+    let mut reports = Vec::new();
     for frame in 0..tape.len() + 3000 {
         step(&mut runner, tape.get(frame).copied().unwrap_or_default());
+        reports.extend(runner.session.take_achievement_reports());
         // A start is the song turning 15, or a later frame that puts the
         // sequencer back exactly where the first start left it (a restart).
         let driver = &runner.session.sound_driver;
@@ -321,4 +323,25 @@ fn level14_boss_clear_starts_the_clear_song_once_through_the_castle() {
         ["castle"],
         "song 15 starts: {starts:?}"
     );
+    // The coin's bit leaves and returns across the deposit; the zone's coin
+    // is still reported exactly once.
+    use crate::session::AchievementReport;
+    use sml2_core::achievements::Achievement;
+    let coins: Vec<_> = reports
+        .iter()
+        .filter(|report| {
+            matches!(
+                report,
+                AchievementReport::Unlocked(
+                    Achievement::TreeZoneCoin
+                        | Achievement::SpaceZoneCoin
+                        | Achievement::MacroZoneCoin
+                        | Achievement::PumpkinZoneCoin
+                        | Achievement::MarioZoneCoin
+                        | Achievement::TurtleZoneCoin
+                )
+            )
+        })
+        .collect();
+    assert_eq!(coins.len(), 1, "one zone coin report: {reports:?}");
 }
