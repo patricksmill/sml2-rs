@@ -26,7 +26,7 @@ pub enum InputKind {
 impl InputKind {
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Original => &["gb", "gbc"],
+            Self::Original => &["gb", "gbc", "zip"],
             Self::Dx => &["gb", "gbc", "ips"],
         }
     }
@@ -205,7 +205,7 @@ impl FilePicker {
             });
             ui.label(match self.kind {
                 InputKind::Original => {
-                    "Choose the original Super Mario Land 2 UE v1.0 ROM (.gb or .gbc)."
+                    "Choose the original Super Mario Land 2 UE v1.0 ROM (.gb, .gbc, or zipped)."
                 }
                 InputKind::Dx => {
                     "Choose a patched SML2DX v1.8.1 ROM (.gb or .gbc), or its .ips patch."
