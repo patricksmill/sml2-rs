@@ -25,6 +25,9 @@ pub struct Worker {
 }
 
 pub fn cache_root() -> Result<PathBuf, String> {
+    if let Some(data) = crate::settings::launcher_data() {
+        return Ok(data.join("cache").join("dx"));
+    }
     directories::ProjectDirs::from("", "", "sml2-rs")
         .map(|dirs| dirs.cache_dir().join("dx"))
         .ok_or_else(|| "Cannot find the DX cache directory".into())

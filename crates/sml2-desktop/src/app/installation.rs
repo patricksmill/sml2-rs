@@ -80,6 +80,10 @@ impl DesktopApp {
         }
 
         theme::section(ui, "UPDATES");
+        if crate::update::managed_by_launcher() {
+            theme::note(ui, "RecompLauncher keeps this up to date.");
+            return;
+        }
         if self.menu.row(
             ui,
             "Check for updates",

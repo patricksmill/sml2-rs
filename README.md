@@ -16,6 +16,10 @@
 </p>
 
 <p align="center">
+  <a href="https://recomplauncher.com/game/sml2-rs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/level.png" alt="Widescreen level with DX colors" width="360">
   <img src="docs/screenshots/level-classic.png" alt="Widescreen level with the original Game Boy palette" width="360">
   <br>

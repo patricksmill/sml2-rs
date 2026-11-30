@@ -8,17 +8,56 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub fn vanilla_cache() -> Result<PathBuf, String> {
+    if let Some(data) = crate::settings::launcher_data() {
+        return Ok(data.join("cache").join("vanilla"));
+    }
     directories::ProjectDirs::from("", "", "sml2-rs")
         .map(|dirs| dirs.cache_dir().join("vanilla"))
         .ok_or_else(|| "Cannot find the vanilla cache directory".into())
 }
 
+/// Read a ROM file, or the one `.gb`/`.gbc` ROM inside a `.zip`.
 pub fn read_rom(path: &Path) -> Result<Vec<u8>, String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let mut bytes = Vec::new();
     file.take(MAX_READ as u64)
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
+    if bytes.starts_with(b"PK\x03\x04") {
+        return read_zipped_rom(path);
+    }
+    Ok(bytes)
+}
+
+fn read_zipped_rom(path: &Path) -> Result<Vec<u8>, String> {
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|error| format!("The zip file is unreadable: {error}"))?;
+    let roms: Vec<String> = archive
+        .file_names()
+        .filter(|name| {
+            Path::new(name)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    extension.eq_ignore_ascii_case("gb") || extension.eq_ignore_ascii_case("gbc")
+                })
+        })
+        .map(str::to_owned)
+        .collect();
+    let name = match roms.as_slice() {
+        [name] => name,
+        [] => return Err("The zip file has no .gb or .gbc ROM in it.".into()),
+        _ => return Err("The zip file has more than one ROM in it. Pick the ROM itself.".into()),
+    };
+    let entry = archive
+        .by_name(name)
+        .map_err(|error| format!("The zip file is unreadable: {error}"))?;
+    let mut bytes = Vec::new();
+    entry
+        .take(MAX_READ as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("The zip file is unreadable: {error}"))?;
     Ok(bytes)
 }
 
@@ -112,6 +151,28 @@ mod tests {
         let bytes = read_rom(&path).unwrap();
         assert_eq!(bytes.len(), 524_289);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_zip_gives_its_one_rom_and_refuses_none_or_several() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let write_zip = |name: &str, entries: &[&str]| {
+            let path = root.path().join(name);
+            let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for entry in entries {
+                zip.start_file(*entry, options).unwrap();
+                zip.write_all(entry.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+            path
+        };
+        let one = write_zip("one.zip", &["readme.txt", "Super Mario Land 2.GB"]);
+        assert_eq!(read_rom(&one).unwrap(), b"Super Mario Land 2.GB");
+        assert!(read_rom(&write_zip("none.zip", &["readme.txt"])).is_err());
+        assert!(read_rom(&write_zip("two.zip", &["a.gb", "b.gbc"])).is_err());
     }
 
     /// Run with SML2_ROM=/path/to/baserom.gb cargo test -p sml2-desktop

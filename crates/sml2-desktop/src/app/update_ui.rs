@@ -8,7 +8,7 @@ impl DesktopApp {
     /// Run a check now. Automatic checks respect the daily limit and setting;
     /// manual checks ignore both the limit and the skipped version.
     pub(super) fn check_updates(&mut self, manual: bool) {
-        if self.updater.is_busy() || self.updater.is_ready() {
+        if update::managed_by_launcher() || self.updater.is_busy() || self.updater.is_ready() {
             return;
         }
         if !manual {
@@ -50,7 +50,9 @@ impl DesktopApp {
                 ui.close();
             }
             ui.separator();
-            if ui.button("Check for Updates…").clicked() {
+            if update::managed_by_launcher() {
+                ui.label("RecompLauncher keeps this up to date");
+            } else if ui.button("Check for Updates…").clicked() {
                 self.check_updates(true);
                 ui.close();
             }

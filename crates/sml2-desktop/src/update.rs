@@ -96,6 +96,12 @@ pub fn normalize_tag(tag: &str) -> String {
     }
 }
 
+/// RecompLauncher installs and updates the game itself, so the in-game
+/// updater stays off whenever it started the game.
+pub fn managed_by_launcher() -> bool {
+    env::var_os("RECOMPLAUNCHER").is_some_and(|value| value == "1")
+}
+
 pub fn release_notes_url() -> String {
     format!("{REPOSITORY}/releases/tag/v{VERSION}")
 }
