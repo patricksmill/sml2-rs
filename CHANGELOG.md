@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Recomp Achievements: run from RecompLauncher, the game reports 28
+  achievement conditions to the launcher, which shows the unlocks and keeps
+  them. Debug tools and frame stepping mark the session Casual. Without the
+  launcher, nothing is tracked.
 - Scenery around the Pumpkin Zone map and boss arena in widescreen and
   zoomed-out views.
 

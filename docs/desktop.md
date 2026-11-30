@@ -141,6 +141,33 @@ retained until explicitly reset. CLI `sml2.sav` is separate: use `--save ./sml2.
 to select it deliberately. `--config FILE`, `--save FILE`, `--scale 1..8` and
 `--fullscreen` override startup choices.
 
+### Recomp Achievements
+
+Started from RecompLauncher, the game reports achievements to
+[Recomp Achievements](https://github.com/elripalda/RecompAchievements) as an
+*events* source. The launcher sets `RL_SESSION` to a Unix socket (Linux, macOS)
+or named pipe (Windows); `crates/sml2-desktop/src/recomp_achievements.rs`
+speaks the SDK's channel (format 1, one JSON object per line) natively, without
+the C library. It sends:
+
+- `hello` once, with console `gb`, no memory rules and the game's version;
+- `event` with a name such as `mario_zone_1_small_timed` when a condition in
+  `sml2_core::achievements` is met (once per run; repeats are harmless);
+- `save_loaded` when a save record is applied, including the one loaded at
+  startup;
+- `casual` once each for `debug` (any Debug page tool) and `frame_step` (F3).
+
+The launcher shows the toast, keeps the unlocks and decides Ranked or Casual.
+The game stores no achievement state, never talks to a server, and does nothing
+without `RL_SESSION`. Run-scoped counters (99 enemies, 20 lives, the six secret
+courses) restart on a save load, a Game Over or a relaunch.
+
+The hosted list maps event names to titles, descriptions and points. The draft
+is [`recomp-achievements.json`](recomp-achievements.json): original titles on
+the 5/10/25/50 scale, ids in `Achievement` declaration order. A core test keeps
+its events in step with the enum. Submit or edit it in the RecompStore hub;
+its `game` id and `versions` range are placeholders until the hub assigns them.
+
 ## Scenery
 
 Approved authored scenery is embedded and shared across saves and CLI/desktop.

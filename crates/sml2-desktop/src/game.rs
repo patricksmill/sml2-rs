@@ -6,8 +6,11 @@ use sml2_core::{
     player_sim::PlayerKeys,
 };
 use sml2_runtime::{
-    FrameInput, Session, audio_output::AudioOutput, content::SessionAssets,
-    divider_clock::VirtualDividerClock, session::SessionState,
+    FrameInput, Session,
+    audio_output::AudioOutput,
+    content::SessionAssets,
+    divider_clock::VirtualDividerClock,
+    session::{AchievementReport, SessionState},
 };
 use std::{fs, path::PathBuf};
 
@@ -22,6 +25,9 @@ pub struct Game {
     output: Option<AudioOutput>,
     audio_enabled: bool,
     div_clock: VirtualDividerClock,
+    /// Achievement reports from the most recent ticks, until the host sends
+    /// them on.
+    achievements: Vec<AchievementReport>,
     pub diagnostics: Vec<String>,
 }
 
@@ -104,6 +110,7 @@ impl Game {
             output: None,
             audio_enabled,
             div_clock: VirtualDividerClock::seeded_from_time(),
+            achievements: Vec::new(),
             diagnostics,
         }
     }
@@ -142,6 +149,12 @@ impl Game {
         self.persist_slots()
     }
 
+    /// Achievement reports from the ticks since the last call, including a
+    /// save loaded at startup. The host sends them to RecompLauncher.
+    pub fn take_achievement_reports(&mut self) -> Vec<AchievementReport> {
+        std::mem::take(&mut self.achievements)
+    }
+
     pub fn audio_running(&mut self, running: bool) {
         if running && self.audio_enabled && self.output.is_none() {
             self.output = AudioOutput::open();
@@ -166,6 +179,8 @@ impl Game {
         self.div_clock.advance_tick();
         let div = self.div_clock.sample();
         let effects = self.session.advance(FrameInput { keys, div });
+        self.achievements
+            .extend(self.session.take_achievement_reports());
         if effects.persist_slots {
             if let Err(e) = self.persist_slots() {
                 self.diagnostics.push(format!("Save: {e}"));

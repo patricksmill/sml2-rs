@@ -41,6 +41,8 @@
 - Optional frame interpolation for high refresh rate displays.
 - SML2DX graphics and colors, with Mario or Luigi.
 - Game Boy, Pocket, Game Boy Color, and Super Game Boy display palettes when not in DX mode.
+- 28 achievements through [Recomp Achievements](https://github.com/elripalda/RecompAchievements)
+  when started from RecompLauncher.
 
 ## Accuracy
 

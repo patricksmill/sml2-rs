@@ -849,6 +849,57 @@ fn bound_controller_button_toggles_toolbar_once_per_press_and_persists() {
     );
 }
 
+/// A real Mario Zone 1 goal-bell clear as Small Mario with 400 seconds on the
+/// clock reaches RecompLauncher as one `event`, and a debug tool marks the
+/// session Casual.
+#[cfg(unix)]
+#[test]
+fn a_level_clear_reaches_recomplauncher_and_debug_tools_mark_it_casual() {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixListener;
+
+    let (mut app, ctx, directory) = app();
+    let socket = tempfile::tempdir().unwrap();
+    let path = socket.path().join("rl.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    app.recomp = RecompAchievements::connect(path.as_os_str());
+    let (stream, _) = listener.accept().unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut launcher = BufReader::new(stream);
+    let mut next = || {
+        let mut line = String::new();
+        launcher.read_line(&mut line).unwrap();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()
+    };
+    assert_eq!(next()["t"], "hello");
+
+    app.screen = Screen::Game;
+    let game = app.game.as_mut().unwrap();
+    game.session.begin_level(10, 0).unwrap();
+    let SessionState::InLevel(level) = &mut game.session.state else {
+        panic!("Mario Zone 1 must load");
+    };
+    level.sim.exit_phase = true;
+    level.sim.fade_timer = 2;
+    for _ in 0..200 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let event = next();
+    assert_eq!(event["t"], "event");
+    assert_eq!(event["name"], "mario_zone_1_small_timed");
+    assert!(event["frame"].as_u64().unwrap() > 0);
+
+    app.apply_debug(DebugAction::AddCoins(10));
+    app.apply_debug(DebugAction::AddCoins(10));
+    assert_eq!(
+        next(),
+        serde_json::json!({ "t": "casual", "reason": "debug" })
+    );
+    std::fs::remove_dir_all(directory).ok();
+}
+
 #[test]
 fn f10_hides_the_toolbar_and_its_tabs_open_the_matching_settings_pages() {
     let (mut app, ctx, path) = app();

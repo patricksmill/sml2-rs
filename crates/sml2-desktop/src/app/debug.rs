@@ -272,6 +272,9 @@ impl DesktopApp {
         let Some(game) = &mut self.game else {
             return;
         };
+        // Debug writes and warps can stand in for play: later unlocks this
+        // session count as Casual.
+        self.recomp.casual("debug");
         let session = &mut game.session;
         let (note, error) = match action {
             DebugAction::WarpMap { screen, node } => match session.debug_warp_map(screen, node) {

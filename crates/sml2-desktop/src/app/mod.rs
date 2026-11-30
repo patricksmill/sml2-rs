@@ -4,6 +4,7 @@ use crate::{
     input::{Action, Button, InputState},
     library::{Library, Row},
     menu::{Menu, pressed, release_focus},
+    recomp_achievements::RecompAchievements,
     settings::{Settings, Zoom},
     timing::{TickBudget, game_rectangle},
     update, vanilla_import,
@@ -129,6 +130,9 @@ pub struct DesktopApp {
     updater: update::Updater,
     /// The About window is open.
     about_open: bool,
+    /// Reports met achievement conditions to RecompLauncher, when it started
+    /// the game.
+    recomp: RecompAchievements,
 }
 
 enum LibraryPick {
@@ -203,6 +207,7 @@ impl DesktopApp {
             library_pick: None,
             updater: update::Updater::new(),
             about_open: false,
+            recomp: RecompAchievements::from_env(),
         };
         app.library.dx_installed = app.settings.dx_installation.is_some();
         app.library.dx_mode = app.settings.dx_mode;
@@ -757,6 +762,8 @@ impl DesktopApp {
         let stepped = self.step && focused && self.screen == Screen::Game;
         if stepped {
             ticks = 1;
+            // Stepping tick by tick makes timed challenges easy.
+            self.recomp.casual("frame_step");
         }
         self.step = false;
         if self.paused {
@@ -817,6 +824,7 @@ impl DesktopApp {
                 self.start_click = false;
             }
         }
+        self.report_achievements();
         // A screenshot is checked against this CPU frame, which must be a tick.
         let smooth = if self.settings.motion_smoothing
             && running
@@ -1093,6 +1101,18 @@ impl DesktopApp {
             if let Some(r) = game.session.native_border(view) {
                 outline(r, Color32::from_rgb(255, 0, 255));
             }
+        }
+    }
+
+    /// Send this frame's achievement reports on to RecompLauncher. Without
+    /// the launcher they are dropped; the game keeps no achievement state.
+    fn report_achievements(&mut self) {
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        self.recomp.frame(game.session.frame_n);
+        for report in game.take_achievement_reports() {
+            self.recomp.report(report);
         }
     }
 
