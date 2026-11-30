@@ -1064,15 +1064,7 @@ impl Session {
         if !enabled {
             self.second_powerup = 0;
             if let SessionState::InLevel(ctx) = &mut self.state {
-                ctx.second = None;
-                ctx.first_bubble = None;
-                ctx.wipe_frames = 0;
-                ctx.sim.shared_screen = false;
-                if let Some(spr) = ctx.spr.as_mut() {
-                    spr.player_two = None;
-                    spr.player_two_bubble = None;
-                    spr.player_two_shield = None;
-                }
+                ctx.remove_second_player();
             }
             return;
         }
@@ -1128,7 +1120,12 @@ impl Session {
         }
         let promoted = match &mut self.state {
             SessionState::InLevel(ctx) => ctx.promote_second_player(),
-            _ => true,
+            _ => {
+                // Outside a level the survivor's powerup is the one carried
+                // out of the last level as Player 2.
+                self.powerup = self.second_powerup;
+                true
+            }
         };
         if promoted {
             self.local_multiplayer = false;

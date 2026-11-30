@@ -865,3 +865,114 @@ fn player_two_becomes_player_one_after_player_one_drops_out() {
     assert_eq!((ctx.sim.x, ctx.sim.y), at, "the survivor keeps its place");
     assert_eq!(ctx.spr.as_ref().unwrap().player_two, None);
 }
+
+/// The level clock belongs to the party: a defeated Player 1 floating in a
+/// bubble must not stop it for the Player 2 still in play.
+#[test]
+fn the_level_clock_keeps_running_while_player_one_is_bubbled() {
+    let mut session = coop_session();
+    let (col, row) = {
+        let ctx = live(&mut session);
+        find_cell(ctx, |tile| tile & 0xFE == 0x50).expect("level 1 has a hazard")
+    };
+    place_player(&mut live(&mut session).sim, col, row);
+    let _ = step(&mut session, PlayerKeys::default(), PlayerKeys::default());
+    let start = {
+        let ctx = live(&mut session);
+        assert!(ctx.first_bubble.is_some(), "the hazard bubbled player 1");
+        ctx.sim.level_timer
+    };
+    for _ in 0..200 {
+        let _ = step(&mut session, PlayerKeys::default(), PlayerKeys::default());
+    }
+    let ctx = live(&mut session);
+    assert!(ctx.first_bubble.is_some(), "still bubbled");
+    assert_ne!(ctx.sim.level_timer, start, "the shared clock ran");
+    assert_eq!(
+        ctx.second.as_ref().unwrap().sim.level_timer,
+        ctx.sim.level_timer,
+        "both players read one clock"
+    );
+}
+
+/// `$0652` samples camera-owned `sBossDefeated` before the object pass; the
+/// co-op pass must not overwrite it with the object engine's stale copy.
+#[test]
+fn the_coop_object_pass_keeps_the_cameras_boss_defeated_byte() {
+    let mut session = coop_session();
+    {
+        let ctx = live(&mut session);
+        ctx.obj.boss_defeated = 0;
+        ctx.cam.boss_defeated = 1;
+    }
+    let _ = step(&mut session, PlayerKeys::default(), PlayerKeys::default());
+    assert_eq!(live(&mut session).cam.boss_defeated, 1);
+}
+
+/// Player 1 leaving on the map promotes Player 2 with Player 2's own powerup.
+#[test]
+fn player_two_keeps_its_powerup_when_promoted_on_the_map() {
+    let mut session = coop_session();
+    let (col, row) = {
+        let ctx = live(&mut session);
+        find_cell(ctx, |tile| tile & 0xFE == 0x4A).expect("level 1 has an exit cell")
+    };
+    {
+        let ctx = live(&mut session);
+        ctx.sim.powerup = 0;
+        let second = ctx.second.as_mut().unwrap();
+        place_player(&mut second.sim, col, row);
+        second.sim.powerup = 1;
+    }
+    let mut exited = false;
+    for _ in 0..300 {
+        let effects = step(&mut session, PlayerKeys::default(), PlayerKeys::default());
+        if matches!(
+            effects.outcome,
+            StepOutcome::LevelExited { cleared: true, .. }
+        ) {
+            exited = true;
+            break;
+        }
+    }
+    assert!(exited, "player 2 cleared the level");
+    assert!(matches!(session.state, SessionState::Overworld(_)));
+    assert_eq!(session.powerup, 0, "player 1 left the level small");
+    assert!(session.drop_out_player_one());
+    assert_eq!(session.powerup, 1, "the promoted player keeps its powerup");
+}
+
+/// Player 2 leaving while Player 1 floats in a bubble: nobody is left to pop
+/// it, so Player 1 is back in play where the bubble was.
+#[test]
+fn player_two_leaving_pops_player_ones_bubble_where_it_floats() {
+    for defeated in [false, true] {
+        let mut session = coop_session();
+        if defeated {
+            let (col, row) = {
+                let ctx = live(&mut session);
+                find_cell(ctx, |tile| tile & 0xFE == 0x50).expect("level 1 has a hazard")
+            };
+            place_player(&mut live(&mut session).sim, col, row);
+            let _ = step(&mut session, PlayerKeys::default(), PlayerKeys::default());
+        } else {
+            let select = PlayerKeys {
+                select: true,
+                ..Default::default()
+            };
+            let _ = step(&mut session, select, PlayerKeys::default());
+        }
+        for _ in 0..Bubble::APPEAR_DELAY + 30 {
+            let _ = step(&mut session, PlayerKeys::default(), PlayerKeys::default());
+        }
+        let bubble = live(&mut session)
+            .first_bubble
+            .expect("player 1 is bubbled");
+        session.set_local_multiplayer(false);
+        let ctx = live(&mut session);
+        assert!(ctx.first_bubble.is_none());
+        assert_eq!(ctx.sim.dead, 0, "defeated={defeated}: back in play");
+        assert_eq!((ctx.sim.x, ctx.sim.y), (bubble.x, bubble.y));
+        assert!(ctx.spr.as_ref().unwrap().player.is_some());
+    }
+}

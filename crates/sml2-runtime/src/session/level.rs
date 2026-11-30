@@ -482,6 +482,26 @@ impl LevelContext {
         true
     }
 
+    /// Player 2 dropped out: Player 1 plays on alone. A bubbled Player 1 has
+    /// nobody left to pop it, so it is back in play where the bubble floats.
+    pub fn remove_second_player(&mut self) {
+        self.second = None;
+        if let Some(bubble) = self.first_bubble.take() {
+            pop_bubble(&mut self.sim, &bubble);
+        }
+        self.wipe_frames = 0;
+        self.sim.shared_screen = false;
+        if let Some(spr) = self.spr.as_mut() {
+            if spr.player.is_none() {
+                spr.player = Some((self.sim.x, self.sim.y, 0));
+            }
+            spr.player_bubble = None;
+            spr.player_two = None;
+            spr.player_two_bubble = None;
+            spr.player_two_shield = None;
+        }
+    }
+
     /// Player 1 dropped out: the surviving Player 2 becomes the session's
     /// player, keeping its character and position while the shared level
     /// counters stay with the party.
@@ -832,10 +852,15 @@ impl LevelContext {
             second.sim.view_clamp = self.sim.view_clamp;
             // `$05D5` for player 2: its own star countdown, and the party's
             // level clock run from the same pre-tick value, so a time-out
-            // defeats player 2 too.
+            // defeats player 2 too. A bubbled player 1 keeps its defeat byte,
+            // which stops its clock; the player in play then runs the
+            // party's clock for both.
             if head.gameplay && !self.sim.paused && second.bubble.is_none() {
                 second.sim.level_timer = timer_before;
                 crate::game::update_level_timer_at_frame_head(&mut second.sim);
+                if self.first_bubble.is_some() {
+                    self.sim.level_timer = second.sim.level_timer;
+                }
             }
             second.sim.level_timer = self.sim.level_timer;
         }

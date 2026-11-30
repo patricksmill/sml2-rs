@@ -239,6 +239,38 @@ pub(crate) fn step_objects(
     active
 }
 
+/// [`step_objects`] for a co-op party: the same camera-owned sample before
+/// the pass and write-back after it, around one engine tick with both
+/// players' contacts. `primary` is the live player enemy AI follows.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn step_objects_two_players(
+    players: [&mut PlayerSim; 2],
+    cam: &mut CameraSim,
+    obj: &mut ObjectSim,
+    layout: &LevelLayout,
+    tables: &ObjectTables,
+    contacts: [Option<MarioContact>; 2],
+    a_held: [bool; 2],
+    primary: usize,
+) -> bool {
+    obj.sample_camera_inputs(cam);
+    obj.step_two_players(
+        cam.x,
+        cam.y,
+        layout,
+        tables,
+        players,
+        contacts,
+        a_held,
+        cam.boss_mode(),
+        primary,
+    );
+    cam.apply_object_result(obj);
+    obj.slots
+        .iter()
+        .any(|slot| slot.state() == SlotState::Active)
+}
+
 pub(crate) fn step_ending_sequence(
     sim: &mut PlayerSim,
     sequence: &mut EndingSequenceController,

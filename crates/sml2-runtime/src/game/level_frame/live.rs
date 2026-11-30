@@ -2,7 +2,7 @@
 use super::{
     FloatStep, ScreenEdge, apply_screen_edges, clamp_shared_vertical, prepare_object_step,
     resolve_player_events, step_camera, step_ending_sequence, step_level_scene, step_objects,
-    step_player,
+    step_objects_two_players, step_player,
 };
 use crate::render::{SpriteCtx, SpriteInst};
 use crate::session::{BOSS_LOAD_VBLANKS, player_behind_bg};
@@ -192,42 +192,24 @@ pub(crate) fn step_live_level_frame(
         bg_live,
         spr.as_mut(),
     );
-    if let SceneStep::Ran(op) = stepped {
-        if op >> 4 == 0x6 {
-            let index = sim.level_gfx_index;
-            let applied = match spr.as_mut() {
-                Some(s) => tilesets.apply(index, bg_live, &mut s.objblock, &mut manifest.metatiles),
-                None => false,
-            };
-            let room_reloaded = if let Some(arena) = arena_layout {
-                *layout_live = arena.clone();
-                // `$25AF` replaces the map, including prior block edits.
-                sim.layout_writes.clear();
-                crate::session::enter_layout_world(sim, cam, obj, layout_live, rom_tables);
-                true
-            } else {
-                false
-            };
-            result.arena_reload = Some(ArenaReload {
-                index,
-                applied,
-                room_reloaded,
-            });
-        }
-    }
+    result.arena_reload = reload_arena(
+        stepped,
+        sim,
+        cam,
+        obj,
+        manifest,
+        layout_live,
+        bg_live,
+        spr,
+        tilesets,
+        arena_layout,
+        rom_tables,
+    );
 
     let f = if was_dead {
         107
     } else {
-        // `$530D` only runs on simulated frames. Its walk request must not
-        // leak out of a paused, dead-fade or exit-fade frame — the tone
-        // would sustain for as long as Mario's last speed byte survives.
-        let held_sfx0 = sim.sfx0;
-        let f = sim.frame_index(sim.walk_timer);
-        if frozen || held_sfx0 != 0 {
-            sim.sfx0 = held_sfx0;
-        }
-        f
+        player_pose(sim, frozen)
     };
     if gameplay && !was_dead {
         sim.block_update();
@@ -262,53 +244,20 @@ pub(crate) fn step_live_level_frame(
             s.bumpers = sim.block_draw.clone();
         }
         s.fireballs = sim.fire_draw.clone();
-        if cam.boss_mode() {
-            s.insts.clear();
-            s.boss_oam = obj.boss_oam.clone();
-        } else {
-            s.boss_oam.clear();
-            s.insts = obj
-                .slots
-                .iter()
-                .enumerate()
-                .filter(|(i, o)| {
-                    o.state() == sml2_core::objects::SlotState::Active && !obj.slot_done[*i]
-                })
-                .map(|(i, o)| SpriteInst {
-                    sprite: o.sprite(),
-                    x: o.x(),
-                    y: o.y(),
-                    flip: o.b[sml2_core::objects::B_DEFEAT]
-                        ^ o.b[sml2_core::objects::B_FLIP]
-                        ^ o.b[sml2_core::objects::B_FLASH],
-                    slot: i as u8,
-                })
-                .collect();
-        }
+        publish_objects(s, cam, obj);
     }
 
-    if gameplay && sim.fade_timer == 0 && cam.transition == 0 {
-        if input.pressed.start {
-            if sim.paused {
-                sim.pause_exit();
-            } else {
-                sim.pause_enter();
-            }
-        } else if sim.paused && input.pressed.select {
-            sim.pause_select_exit();
-        }
-    }
-
-    result.flash = sim.paused.then(|| sim.pause_flash());
-    if let Some(s) = spr.as_mut() {
-        s.obp0 = result.flash.unwrap_or(manifest.header.palettes[1]);
-    }
-    result.tile_animation_copied = super::super::update_tile_animation(
+    finish_frame(
         sim,
-        cam.scene_id != 0,
+        cam,
+        spr,
+        manifest,
+        gameplay,
+        (input.pressed.start, input.pressed.select),
         bg_live,
         anim_rows,
         tile_animation,
+        &mut result,
     );
     result
 }
@@ -506,22 +455,16 @@ pub(crate) fn step_two_player_live_level_frame(
                 (!contact.travelling).then_some(contact)
             };
             second.layout_writes.clone_from(&sim.layout_writes);
-            obj.step_two_players(
-                cam.x,
-                cam.y,
+            result.active_objects = step_objects_two_players(
+                [&mut *sim, &mut *second],
+                cam,
+                obj,
                 layout_live,
                 tables,
-                [&mut *sim, &mut *second],
                 [first_contact, second_contact],
                 [input.held.a, second_input.held.a],
-                cam.boss_mode(),
                 primary,
             );
-            cam.apply_object_result(obj);
-            result.active_objects = obj
-                .slots
-                .iter()
-                .any(|slot| slot.state() == sml2_core::objects::SlotState::Active);
         }
     }
     // Constrain both live players to the shared presentation vertically, just
@@ -535,93 +478,67 @@ pub(crate) fn step_two_player_live_level_frame(
         }
     }
     let scene_is_second = first_out && !second_bubbled;
-    let (stepped, scene_dx, scene_dy, scene_index) = {
-        let scene_sim = if scene_is_second {
-            &mut *second
-        } else {
-            &mut *sim
-        };
-        let scene_start = (scene_sim.x, scene_sim.y);
-        let stepped = step_level_scene(
-            scene_sim,
-            cam,
-            scene_vm,
-            scripts,
-            ending_frame,
-            bg_live,
-            spr.as_mut(),
-        );
-        (
-            stepped,
-            scene_sim.x.wrapping_sub(scene_start.0),
-            scene_sim.y.wrapping_sub(scene_start.1),
-            scene_sim.level_gfx_index,
-        )
+    let scene_sim = if scene_is_second {
+        &mut *second
+    } else {
+        &mut *sim
+    };
+    let scene_start = (scene_sim.x, scene_sim.y);
+    let stepped = step_level_scene(
+        scene_sim,
+        cam,
+        scene_vm,
+        scripts,
+        ending_frame,
+        bg_live,
+        spr.as_mut(),
+    );
+    let scene_dx = scene_sim.x.wrapping_sub(scene_start.0);
+    let scene_dy = scene_sim.y.wrapping_sub(scene_start.1);
+    result.arena_reload = reload_arena(
+        stepped,
+        scene_sim,
+        cam,
+        obj,
+        manifest,
+        layout_live,
+        bg_live,
+        spr,
+        tilesets,
+        arena_layout,
+        rom_tables,
+    );
+    let (other, other_bubbled) = if scene_is_second {
+        (&mut *sim, first_bubbled)
+    } else {
+        (&mut *second, second_bubbled)
     };
     // Scene scripts move the primary player directly (`$20A4` page warps).
     // Apply the same delta to the other live player so a scene transition
     // carries both.
-    if scene_dx != 0 || scene_dy != 0 {
-        if scene_is_second {
-            if !first_bubbled {
-                sim.x = sim.x.wrapping_add(scene_dx);
-                sim.y = sim.y.wrapping_add(scene_dy);
-            }
-        } else if !second_bubbled {
-            second.x = second.x.wrapping_add(scene_dx);
-            second.y = second.y.wrapping_add(scene_dy);
-        }
+    if !other_bubbled {
+        other.x = other.x.wrapping_add(scene_dx);
+        other.y = other.y.wrapping_add(scene_dy);
     }
-    if let SceneStep::Ran(op) = stepped {
-        if op >> 4 == 0x6 {
-            let index = scene_index;
-            let applied = match spr.as_mut() {
-                Some(s) => tilesets.apply(index, bg_live, &mut s.objblock, &mut manifest.metatiles),
-                None => false,
-            };
-            let room_reloaded = if let Some(arena) = arena_layout {
-                *layout_live = arena.clone();
-                let scene_sim = if scene_is_second {
-                    &mut *second
-                } else {
-                    &mut *sim
-                };
-                crate::session::enter_layout_world(scene_sim, cam, obj, layout_live, rom_tables);
-                sim.layout_writes.clear();
-                second.layout_writes.clear();
-                sim.world = layout_live.world;
-                second.world = layout_live.world;
-                true
-            } else {
-                false
-            };
-            result.arena_reload = Some(ArenaReload {
-                index,
-                applied,
-                room_reloaded,
-            });
-        }
+    if result
+        .arena_reload
+        .as_ref()
+        .is_some_and(|r| r.room_reloaded)
+    {
+        // `$25AF` replaced the shared map for both players.
+        other.layout_writes.clear();
+        other.world = layout_live.world;
     }
 
     let first_frame = if first_bubbled {
         0
     } else {
-        let held_sfx0 = sim.sfx0;
-        let f = sim.frame_index(sim.walk_timer);
-        if frozen || held_sfx0 != 0 {
-            sim.sfx0 = held_sfx0;
-        }
-        f
+        player_pose(sim, frozen)
     };
     let second_frame = if second_bubbled {
         0
     } else {
-        let held_sfx0 = second.sfx0;
-        let f = second.frame_index(second.walk_timer);
-        if second_frozen || held_sfx0 != 0 {
-            second.sfx0 = held_sfx0;
-        }
-        f
+        player_pose(second, second_frozen)
     };
     if gameplay && !first_bubbled {
         sim.block_update();
@@ -675,43 +592,134 @@ pub(crate) fn step_two_player_live_level_frame(
         if !second_bubbled {
             s.fireballs.extend_from_slice(&second.fire_draw);
         }
-        if cam.boss_mode() {
-            s.insts.clear();
-            s.boss_oam = obj.boss_oam.clone();
-        } else {
-            s.boss_oam.clear();
-            s.insts = obj
-                .slots
-                .iter()
-                .enumerate()
-                .filter(|(i, o)| {
-                    o.state() == sml2_core::objects::SlotState::Active && !obj.slot_done[*i]
-                })
-                .map(|(i, o)| SpriteInst {
-                    sprite: o.sprite(),
-                    x: o.x(),
-                    y: o.y(),
-                    flip: o.b[sml2_core::objects::B_DEFEAT]
-                        ^ o.b[sml2_core::objects::B_FLIP]
-                        ^ o.b[sml2_core::objects::B_FLASH],
-                    slot: i as u8,
-                })
-                .collect();
-        }
+        publish_objects(s, cam, obj);
     }
 
+    finish_frame(
+        sim,
+        cam,
+        spr,
+        manifest,
+        gameplay,
+        (
+            input.pressed.start || second_input.pressed.start,
+            input.pressed.select || second_input.pressed.select,
+        ),
+        bg_live,
+        anim_rows,
+        tile_animation,
+        &mut result,
+    );
+    result
+}
+
+/// `$530D`'s pose. Its walk request must not leak out of a paused, dead-fade
+/// or exit-fade frame — the tone would sustain for as long as the player's
+/// last speed byte survives.
+fn player_pose(sim: &mut PlayerSim, frozen: bool) -> u8 {
+    let held_sfx0 = sim.sfx0;
+    let f = sim.frame_index(sim.walk_timer);
+    if frozen || held_sfx0 != 0 {
+        sim.sfx0 = held_sfx0;
+    }
+    f
+}
+
+/// The object draw list: the boss's OAM in boss mode, else active slots.
+fn publish_objects(s: &mut SpriteCtx, cam: &CameraSim, obj: &ObjectSim) {
+    if cam.boss_mode() {
+        s.insts.clear();
+        s.boss_oam = obj.boss_oam.clone();
+    } else {
+        s.boss_oam.clear();
+        s.insts = obj
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(i, o)| {
+                o.state() == sml2_core::objects::SlotState::Active && !obj.slot_done[*i]
+            })
+            .map(|(i, o)| SpriteInst {
+                sprite: o.sprite(),
+                x: o.x(),
+                y: o.y(),
+                flip: o.b[sml2_core::objects::B_DEFEAT]
+                    ^ o.b[sml2_core::objects::B_FLIP]
+                    ^ o.b[sml2_core::objects::B_FLASH],
+                slot: i as u8,
+            })
+            .collect();
+    }
+}
+
+/// A scene's `$6x` op loads the level graphics; with an arena layout,
+/// `$25AF` also swaps the map, replacing `scene_sim`'s prior block edits.
+#[allow(clippy::too_many_arguments)]
+fn reload_arena(
+    stepped: SceneStep,
+    scene_sim: &mut PlayerSim,
+    cam: &mut CameraSim,
+    obj: &mut ObjectSim,
+    manifest: &mut LevelManifest,
+    layout_live: &mut LevelLayout,
+    bg_live: &mut [u8],
+    spr: &mut Option<SpriteCtx>,
+    tilesets: &Tilesets,
+    arena_layout: Option<&LevelLayout>,
+    rom_tables: Option<&crate::content::RomTables>,
+) -> Option<ArenaReload> {
+    let SceneStep::Ran(op) = stepped else {
+        return None;
+    };
+    if op >> 4 != 0x6 {
+        return None;
+    }
+    let index = scene_sim.level_gfx_index;
+    let applied = match spr.as_mut() {
+        Some(s) => tilesets.apply(index, bg_live, &mut s.objblock, &mut manifest.metatiles),
+        None => false,
+    };
+    let room_reloaded = if let Some(arena) = arena_layout {
+        *layout_live = arena.clone();
+        scene_sim.layout_writes.clear();
+        crate::session::enter_layout_world(scene_sim, cam, obj, layout_live, rom_tables);
+        true
+    } else {
+        false
+    };
+    Some(ArenaReload {
+        index,
+        applied,
+        room_reloaded,
+    })
+}
+
+/// Pause toggling from this frame's `(start, select)` presses, the pause
+/// flash palette and the tile animation copy, shared by every live frame.
+#[allow(clippy::too_many_arguments)]
+fn finish_frame(
+    sim: &mut PlayerSim,
+    cam: &CameraSim,
+    spr: &mut Option<SpriteCtx>,
+    manifest: &LevelManifest,
+    gameplay: bool,
+    (start, select): (bool, bool),
+    bg_live: &mut [u8],
+    anim_rows: &[u8],
+    tile_animation: &mut TileAnimationClock,
+    result: &mut LiveFrameResult,
+) {
     if gameplay && sim.fade_timer == 0 && cam.transition == 0 {
-        if input.pressed.start || second_input.pressed.start {
+        if start {
             if sim.paused {
                 sim.pause_exit();
             } else {
                 sim.pause_enter();
             }
-        } else if sim.paused && (input.pressed.select || second_input.pressed.select) {
+        } else if sim.paused && select {
             sim.pause_select_exit();
         }
     }
-
     result.flash = sim.paused.then(|| sim.pause_flash());
     if let Some(s) = spr.as_mut() {
         s.obp0 = result.flash.unwrap_or(manifest.header.palettes[1]);
@@ -723,5 +731,4 @@ pub(crate) fn step_two_player_live_level_frame(
         anim_rows,
         tile_animation,
     );
-    result
 }
