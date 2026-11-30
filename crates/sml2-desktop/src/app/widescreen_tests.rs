@@ -1,4 +1,5 @@
 use super::{tests::app, *};
+use crate::test_output::RunTest;
 use crate::{input::PadButton, settings::Widescreen};
 
 fn frame(app: &mut DesktopApp, ctx: &Context, size: [f32; 2], dpi: f32) {
@@ -14,7 +15,7 @@ fn frame(app: &mut DesktopApp, ctx: &Context, size: [f32; 2], dpi: f32) {
     viewport.inner_rect = raw.screen_rect;
     viewport.native_pixels_per_point = Some(dpi);
     viewport.fullscreen = Some(app.settings.fullscreen);
-    let _ = ctx.run(raw, |ctx| app.ui(ctx));
+    let _ = ctx.run_test(raw, |ui| app.ui(ui));
 }
 
 #[test]

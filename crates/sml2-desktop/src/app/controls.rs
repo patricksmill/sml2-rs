@@ -6,7 +6,7 @@ use crate::{
 use eframe::egui::{self, Context, RawInput};
 
 impl DesktopApp {
-    pub(super) fn receive_input(&mut self, raw: &RawInput) {
+    pub(super) fn receive_input(&mut self, raw: &RawInput, modifiers: egui::Modifiers) {
         for event in &raw.events {
             match event {
                 egui::Event::Key {
@@ -24,33 +24,35 @@ impl DesktopApp {
                     }
                 }
                 egui::Event::WindowFocused(false) => self.input.clear(),
-                egui::Event::Screenshot { image, .. } => {
-                    if let Some(path) = &self.options.screenshot {
-                        match screenshot::save(path, image) {
-                            Ok(()) => eprintln!("Screenshot: {}", path.display()),
-                            Err(e) => {
-                                self.status = Some(e.clone());
-                                *self.validation_error.lock().unwrap() = Some(e);
-                            }
-                        }
-                    }
-                    if let Some((frame, rect)) = self.screenshot_check.take() {
-                        match screenshot::verify(image, &frame, rect) {
-                            Ok(()) => eprintln!("GPU game pixels match the CPU frame exactly"),
-                            Err(e) => {
-                                eprintln!("{e}");
-                                *self.validation_error.lock().unwrap() = Some(e);
-                            }
-                        }
-                    }
-                    self.screenshot_pending = false;
-                }
                 _ => {}
             }
         }
-        self.input.event(Button::key("Shift"), raw.modifiers.shift);
-        self.input.event(Button::key("Control"), raw.modifiers.ctrl);
-        self.input.event(Button::key("Alt"), raw.modifiers.alt);
+        self.input.event(Button::key("Shift"), modifiers.shift);
+        self.input.event(Button::key("Control"), modifiers.ctrl);
+        self.input.event(Button::key("Alt"), modifiers.alt);
+    }
+
+    /// Save and/or verify the native screenshot requested by `--screenshot`.
+    pub(super) fn receive_screenshot(&mut self, image: &egui::ColorImage) {
+        if let Some(path) = &self.options.screenshot {
+            match screenshot::save(path, image) {
+                Ok(()) => eprintln!("Screenshot: {}", path.display()),
+                Err(e) => {
+                    self.status = Some(e.clone());
+                    *self.validation_error.lock().unwrap() = Some(e);
+                }
+            }
+        }
+        if let Some((frame, rect)) = self.screenshot_check.take() {
+            match screenshot::verify(image, &frame, rect) {
+                Ok(()) => eprintln!("GPU game pixels match the CPU frame exactly"),
+                Err(e) => {
+                    eprintln!("{e}");
+                    *self.validation_error.lock().unwrap() = Some(e);
+                }
+            }
+        }
+        self.screenshot_pending = false;
     }
 
     pub(super) fn cycle_filter(&mut self, delta: i32) {

@@ -1,5 +1,6 @@
 use super::debug::DebugAction;
 use super::*;
+use crate::test_output::RunTest;
 use crate::{
     input::{Button, PadButton},
     settings::{AppPaths, Filter},
@@ -45,7 +46,7 @@ pub(super) fn frame(
     app: &mut DesktopApp,
     ctx: &Context,
     events: Vec<egui::Event>,
-) -> egui::FullOutput {
+) -> crate::test_output::TestOutput {
     let mut raw = RawInput {
         focused: true,
         screen_rect: Some(egui::Rect::from_min_size(
@@ -60,7 +61,7 @@ pub(super) fn frame(
         .unwrap()
         .inner_rect = raw.screen_rect;
     app.last_update = Instant::now() - Duration::from_millis(17);
-    ctx.run(raw, |ctx| app.ui(ctx))
+    ctx.run_test(raw, |ui| app.ui(ui))
 }
 
 fn key(key: egui::Key, down: bool) -> egui::Event {
@@ -275,8 +276,8 @@ fn focus_loss_freezes_ticks_and_clears_held_keys() {
         events: vec![key(egui::Key::Z, true)],
         ..Default::default()
     };
-    app.receive_input(&raw);
-    let _ = ctx.run(raw.take(), |ctx| app.ui(ctx));
+    app.receive_input(&raw, egui::Modifiers::NONE);
+    let _ = ctx.run_test(raw.take(), |ui| app.ui(ui));
     assert_eq!(app.game.as_ref().unwrap().session.frame_n, tick);
     assert!(!app.input.sample_player(&app.settings.bindings).a);
     let _ = std::fs::remove_dir_all(path);
@@ -417,7 +418,7 @@ fn output_zoom_uses_physical_pixels_at_high_ui_dpi() {
         .get_mut(&egui::ViewportId::ROOT)
         .unwrap()
         .native_pixels_per_point = Some(2.0);
-    let _ = ctx.run(raw, |ctx| app.ui(ctx));
+    let _ = ctx.run_test(raw, |ui| app.ui(ui));
     assert_eq!(ctx.pixels_per_point(), 2.0);
     assert_eq!(&app.game_rect[2..], &[320, 288]);
     assert_eq!(app.game.as_ref().unwrap().session.frame_n, 0);
@@ -509,7 +510,7 @@ fn fit_to_window_scales_the_same_view_and_toggles_without_resizing_the_window() 
             .get_mut(&egui::ViewportId::ROOT)
             .unwrap()
             .inner_rect = raw.screen_rect;
-        let _ = ctx.run(raw, |ctx| app.ui(ctx));
+        let _ = ctx.run_test(raw, |ui| app.ui(ui));
         assert_eq!(app.settings.view(), view);
         assert_eq!(app.texture.size(), [view.0, view.1]);
         assert_eq!(app.game_rect[2], view.0 as u32 * app.effective_scale);
@@ -681,14 +682,7 @@ fn screenshot_verification_keeps_the_submitted_filter_when_settings_change() {
                 submitted.pixels[(py / scale) * 160 + px / scale];
         }
     }
-    app.receive_input(&RawInput {
-        events: vec![egui::Event::Screenshot {
-            viewport_id: egui::ViewportId::ROOT,
-            user_data: Default::default(),
-            image: std::sync::Arc::new(screenshot_image),
-        }],
-        ..Default::default()
-    });
+    app.receive_screenshot(&screenshot_image);
     assert!(app.validation_error.lock().unwrap().is_none());
     assert!(app.screenshot_check.is_none());
     let _ = std::fs::remove_dir_all(path);
@@ -869,7 +863,7 @@ fn f10_hides_the_toolbar_and_its_tabs_open_the_matching_settings_pages() {
     for page in Page::ALL {
         app.navigate(&ctx, Screen::Game);
         // Let the panel settle after narrowing the viewport and wrapping its tabs.
-        let _ = ctx.run(
+        let _ = ctx.run_test(
             RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -877,9 +871,9 @@ fn f10_hides_the_toolbar_and_its_tabs_open_the_matching_settings_pages() {
                 )),
                 ..Default::default()
             },
-            |ctx| app.toolbar(ctx),
+            |ui| app.toolbar(&ctx, ui),
         );
-        let output = ctx.run(
+        let output = ctx.run_test(
             RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -887,7 +881,7 @@ fn f10_hides_the_toolbar_and_its_tabs_open_the_matching_settings_pages() {
                 )),
                 ..Default::default()
             },
-            |ctx| app.toolbar(ctx),
+            |ui| app.toolbar(&ctx, ui),
         );
         let tabs: Vec<_> = output
             .shapes
@@ -915,7 +909,7 @@ fn f10_hides_the_toolbar_and_its_tabs_open_the_matching_settings_pages() {
             "every tab remains reachable in a narrow window"
         );
         for pressed in [true, false] {
-            let _ = ctx.run(
+            let _ = ctx.run_test(
                 RawInput {
                     events: vec![
                         egui::Event::PointerMoved(pos),
@@ -928,7 +922,7 @@ fn f10_hides_the_toolbar_and_its_tabs_open_the_matching_settings_pages() {
                     ],
                     ..Default::default()
                 },
-                |ctx| app.toolbar(ctx),
+                |ui| app.toolbar(&ctx, ui),
             );
         }
         assert_eq!(app.screen, Screen::Settings);
@@ -974,7 +968,7 @@ fn pause_menu_keeps_the_actual_game_frame_visible_and_blocks_input() {
     frame(&mut app, &ctx, vec![key(egui::Key::Escape, true)]);
     assert_eq!(app.screen, Screen::Game);
     let popup = ctx
-        .memory(|memory| memory.area_rect(egui::Id::new("pause-menu")))
+        .memory(|memory| memory.area_rect(egui::Id::unique("pause-menu")))
         .unwrap();
     assert!(
         popup.width() <= 320.0 && popup.height() <= 350.0,

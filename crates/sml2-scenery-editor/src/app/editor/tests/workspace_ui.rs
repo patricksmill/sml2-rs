@@ -1,13 +1,14 @@
 use crate::app::editor::state::Tool;
 use crate::app::{EditorApp, Screen, tests::app};
+use crate::test_output::RunTest;
 use eframe::egui::{self, Context, Event, Key, Modifiers, PointerButton, Pos2, Rect};
 
 pub(in crate::app) fn frame(
     app: &mut EditorApp,
     ctx: &Context,
     size: (f32, f32),
-    events: Vec<Event>,
-) -> egui::FullOutput {
+    mut events: Vec<Event>,
+) -> crate::test_output::TestOutput {
     let modifiers = events
         .iter()
         .find_map(|event| match event {
@@ -17,11 +18,14 @@ pub(in crate::app) fn frame(
             _ => None,
         })
         .unwrap_or_default();
+    // egui keeps modifiers between frames; an event every frame would count as activity.
+    if ctx.input(|i| i.modifiers) != modifiers {
+        events.insert(0, Event::ModifiersChanged(modifiers));
+    }
     let mut raw = egui::RawInput {
         focused: true,
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(size.0, size.1))),
         events,
-        modifiers,
         ..Default::default()
     };
     raw.viewports
@@ -29,7 +33,7 @@ pub(in crate::app) fn frame(
         .unwrap()
         .inner_rect = raw.screen_rect;
     app.receive_input(&raw);
-    ctx.run(raw, |ctx| app.ui(ctx))
+    ctx.run_test(raw, |ui| app.ui(ui))
 }
 
 fn draws_texture(shape: &egui::Shape, texture: egui::TextureId) -> bool {
@@ -149,7 +153,7 @@ fn pointer_drag_saves_on_release_and_command_keys_undo_after_button_focus() {
     let overlay: sml2_core::scenery::SceneryOverlay = serde_json::from_slice(&saved).unwrap();
     assert_eq!(overlay.len(), 6);
     // A focused button must not disable editor shortcuts.
-    ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("tool-button")));
+    ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("tool-button")));
     frame(
         &mut app,
         &ctx,
@@ -268,6 +272,8 @@ fn wheel_and_space_pan_do_not_paint_or_change_gameplay_zoom() {
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, -64.0),
                 modifiers: Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
             },
         ],
     );
@@ -282,6 +288,8 @@ fn wheel_and_space_pan_do_not_paint_or_change_gameplay_zoom() {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(-64.0, 0.0),
             modifiers: Modifiers::SHIFT,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
         }],
     );
     assert_eq!(
@@ -297,6 +305,8 @@ fn wheel_and_space_pan_do_not_paint_or_change_gameplay_zoom() {
             unit: egui::MouseWheelUnit::Line,
             delta: egui::vec2(0.0, 1.0),
             modifiers: Modifiers::CTRL | Modifiers::COMMAND,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
         }],
     );
     let work = app.editor.work.as_ref().unwrap();
@@ -399,8 +409,10 @@ fn shortcut_events_are_consumed_once_even_when_the_frame_needs_another_pass() {
     let mut raw = egui::RawInput {
         focused: true,
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(size.0, size.1))),
-        modifiers: Modifiers::CTRL | Modifiers::COMMAND,
-        events: vec![key(Key::Z, Modifiers::CTRL | Modifiers::COMMAND)],
+        events: vec![
+            Event::ModifiersChanged(Modifiers::CTRL | Modifiers::COMMAND),
+            key(Key::Z, Modifiers::CTRL | Modifiers::COMMAND),
+        ],
         ..Default::default()
     };
     raw.viewports
@@ -408,9 +420,9 @@ fn shortcut_events_are_consumed_once_even_when_the_frame_needs_another_pass() {
         .unwrap()
         .inner_rect = raw.screen_rect;
     app.receive_input(&raw);
-    let _ = ctx.run(raw, |ctx| {
-        app.ui(ctx);
-        ctx.request_discard("test an egui sizing pass");
+    let _ = ctx.run_test(raw, |ui| {
+        app.ui(ui);
+        ui.ctx().request_discard("test an egui sizing pass");
     });
     assert_eq!(app.editor.work.as_ref().unwrap().scenery.len(), 1);
     std::fs::remove_dir_all(path).ok();

@@ -2,7 +2,7 @@ use super::*;
 use crate::settings::VanillaInstall;
 use sml2_runtime::session::SessionState;
 
-fn visible_text(output: egui::FullOutput) -> String {
+fn visible_text(output: crate::test_output::TestOutput) -> String {
     fn collect(shape: &egui::Shape, text: &mut String) {
         match shape {
             egui::Shape::Text(shape) => {
@@ -14,7 +14,7 @@ fn visible_text(output: egui::FullOutput) -> String {
         }
     }
     let mut text = String::new();
-    for shape in output.shapes {
+    for shape in &output.shapes {
         collect(&shape.shape, &mut text);
     }
     text
@@ -30,7 +30,11 @@ fn launcher() -> (DesktopApp, egui::Context, std::path::PathBuf) {
     (app, ctx, path)
 }
 
-fn confirm(app: &mut DesktopApp, ctx: &egui::Context, row: usize) -> egui::FullOutput {
+fn confirm(
+    app: &mut DesktopApp,
+    ctx: &egui::Context,
+    row: usize,
+) -> crate::test_output::TestOutput {
     app.menu.selected = row;
     app.input.event(Button::key("Enter"), true);
     let output = super::tests::frame(app, ctx, vec![]);
@@ -121,7 +125,7 @@ fn launcher_can_quit_before_and_after_rom_verification() {
         app.settings.dx_mode = ready;
         assert!(app.launcher.is_some());
         assert!(
-            ctx.memory(|memory| memory.area_rect(egui::Id::new("pause-menu")))
+            ctx.memory(|memory| memory.area_rect(egui::Id::unique("pause-menu")))
                 .is_none()
         );
         let output = confirm(&mut app, &ctx, 2);

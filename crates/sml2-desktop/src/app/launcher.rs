@@ -56,7 +56,7 @@ impl DesktopApp {
             .launcher
             .as_ref()
             .map_or(Color32::WHITE, |launcher| launcher.ink);
-        egui::Area::new(egui::Id::new("launcher-bar"))
+        egui::Area::new(egui::Id::unique("launcher-bar"))
             .pivot(egui::Align2::CENTER_CENTER)
             .fixed_pos(grass.center())
             .constrain_to(grass)
@@ -217,6 +217,7 @@ mod navigation_tests;
 mod tests {
     use super::*;
     use crate::input::Button;
+    use crate::test_output::RunTest;
     use sml2_runtime::session::SessionState;
 
     #[test]
@@ -236,13 +237,13 @@ mod tests {
             egui::vec2(1688.0, 984.0),
         ] {
             for _ in 0..3 {
-                let _ = ctx.run(
+                let _ = ctx.run_test(
                     egui::RawInput {
                         focused: true,
                         screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
                     },
-                    |ctx| app.ui(ctx),
+                    |ui| app.ui(ui),
                 );
             }
             let launcher = app.launcher.as_ref().unwrap();

@@ -1,7 +1,13 @@
 use super::*;
+use crate::test_output::RunTest;
 use eframe::egui::{Context, RawInput};
 
-fn frame(app: &mut DesktopApp, ctx: &Context, size: egui::Vec2, dpi: f32) -> egui::FullOutput {
+fn frame(
+    app: &mut DesktopApp,
+    ctx: &Context,
+    size: egui::Vec2,
+    dpi: f32,
+) -> crate::test_output::TestOutput {
     let mut raw = RawInput {
         focused: true,
         screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -10,7 +16,7 @@ fn frame(app: &mut DesktopApp, ctx: &Context, size: egui::Vec2, dpi: f32) -> egu
     let viewport = raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
     viewport.inner_rect = raw.screen_rect;
     viewport.native_pixels_per_point = Some(dpi);
-    ctx.run(raw, |ctx| app.ui(ctx))
+    ctx.run_test(raw, |ui| app.ui(ui))
 }
 
 #[test]
@@ -42,12 +48,7 @@ fn castle_scenery_fills_the_window_without_resizing_the_scene() {
         let backdrop = app.castle_backdrop.as_ref().unwrap();
         let id = backdrop.texture.id();
         let expanded = backdrop.key.view;
-        let (_, image) = output
-            .textures_delta
-            .set
-            .iter()
-            .find(|(texture, _)| *texture == id)
-            .unwrap();
+        let image = &output.textures_delta.set[&id][0];
         let egui::ImageData::Color(image) = &image.image;
         let at = ((expanded.0 - view.0) / 2, (expanded.1 - view.1) / 2);
         for y in 0..view.1 {
@@ -120,12 +121,7 @@ fn castle_surroundings_follow_filter_fade_and_dx_changes() {
     let output = frame(&mut app, &ctx, size, 1.0);
     let backdrop = app.castle_backdrop.as_ref().unwrap();
     assert!(backdrop.key.dx);
-    let (_, image) = output
-        .textures_delta
-        .set
-        .iter()
-        .find(|(id, _)| *id == backdrop.texture.id())
-        .unwrap();
+    let image = &output.textures_delta.set[&backdrop.texture.id()][0];
     let egui::ImageData::Color(image) = &image.image;
     assert!(
         image

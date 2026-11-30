@@ -30,12 +30,13 @@ impl Editor {
         let Some(work) = &mut self.work else {
             return;
         };
+        let line_scroll = ui.ctx().options(|o| o.input_options.line_scroll_speed);
         let (pos, delta, space, scroll, modifiers, focused) = ui.input(|i| {
             (
                 i.pointer.hover_pos(),
                 i.pointer.delta(),
                 i.key_down(egui::Key::Space),
-                i.raw_scroll_delta,
+                wheel_delta(i, line_scroll),
                 i.modifiers,
                 i.focused,
             )
@@ -334,4 +335,23 @@ impl Editor {
             }
         }
     }
+}
+
+/// This frame's unsmoothed wheel movement in points. egui only exposes a
+/// smoothed delta, which spreads one zoom notch over several frames and is
+/// zero while Ctrl turns the wheel into its own zoom gesture.
+fn wheel_delta(input: &egui::InputState, line_scroll: f32) -> egui::Vec2 {
+    let page = input.viewport_rect().height();
+    input
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
+                egui::MouseWheelUnit::Point => *delta,
+                egui::MouseWheelUnit::Line => line_scroll * *delta,
+                egui::MouseWheelUnit::Page => page * *delta,
+            }),
+            _ => None,
+        })
+        .fold(egui::Vec2::ZERO, |sum, delta| sum + delta)
 }

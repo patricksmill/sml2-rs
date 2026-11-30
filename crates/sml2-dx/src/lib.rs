@@ -68,7 +68,10 @@ impl From<std::io::Error> for ImportError {
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Revision recognition is deliberately independent of cartridge header hints.

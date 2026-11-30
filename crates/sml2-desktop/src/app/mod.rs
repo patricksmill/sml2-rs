@@ -108,6 +108,10 @@ pub struct DesktopApp {
     redraws: u64,
     screenshot_pending: bool,
     screenshot_check: Option<(ColorImage, [u32; 4])>,
+    /// Filled by the renderer's screenshot callback, consumed on the next frame.
+    screenshot_ready: std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<ColorImage>>>>,
+    /// Root area left for popups after the top bar, refreshed every frame.
+    menu_area: egui::Rect,
     game_rect: [u32; 4],
     /// Live drawable game area; fullscreen and the toolbar can change its aspect.
     viewport_size: Option<[u32; 2]>,
@@ -185,6 +189,8 @@ impl DesktopApp {
             redraws: 0,
             screenshot_pending: false,
             screenshot_check: None,
+            screenshot_ready: Default::default(),
+            menu_area: egui::Rect::NOTHING,
             game_rect: [0; 4],
             viewport_size: None,
             aim: None,
@@ -627,11 +633,17 @@ impl DesktopApp {
         ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.settings.fullscreen));
     }
 
-    fn ui(&mut self, ctx: &Context) {
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         // Collect the events from the frame that owns the menu. A discarded
         // layout pass must not feed the same keyboard press into it again.
         if ctx.current_pass_index() == 0 {
-            self.receive_input(&ctx.input(|input| input.raw.clone()));
+            let (raw, modifiers) = ctx.input(|input| (input.raw.clone(), input.modifiers));
+            self.receive_input(&raw, modifiers);
+        }
+        let screenshot = self.screenshot_ready.lock().unwrap().take();
+        if let Some(image) = screenshot {
+            self.receive_screenshot(&image);
         }
         let focused = ctx.input(|i| i.focused && i.viewport().minimized != Some(true));
         let disconnected = self.controllers.poll(
@@ -682,14 +694,15 @@ impl DesktopApp {
                     || self.menu_from_game
                     || self.screen == Screen::Game)
             {
-                self.toolbar(ctx);
+                self.toolbar(ctx, ui);
             } else {
-                egui::TopBottomPanel::top("help-bar").show(ctx, |ui| self.help_menu(ui));
+                egui::Panel::top("help-bar").show(ui, |ui| self.help_menu(ui));
             }
         }
+        self.menu_area = ui.available_rect_before_wrap();
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(Color32::BLACK))
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 let available = ui.available_size() * ctx.pixels_per_point();
                 let size = [available.x.floor() as u32, available.y.floor() as u32];
                 if !size.contains(&0) {
@@ -845,7 +858,14 @@ impl DesktopApp {
                         self.screenshot_check =
                             submitted_frame.map(|frame| (frame, self.game_rect));
                     }
-                    ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default()));
+                    let ready = self.screenshot_ready.clone();
+                    let repaint = ctx.clone();
+                    ctx.send_viewport_cmd(ViewportCommand::Screenshot(
+                        egui::ScreenshotCallback::new(move |image| {
+                            *ready.lock().unwrap() = Some(image);
+                            repaint.request_repaint();
+                        }),
+                    ));
                 } else {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
@@ -909,8 +929,8 @@ impl DesktopApp {
         ))
     }
 
-    fn toolbar(&mut self, ctx: &Context) {
-        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
+    fn toolbar(&mut self, ctx: &Context, ui: &mut egui::Ui) {
+        egui::Panel::top("toolbar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.strong("SML2");
                 if ui.button("Menu · Esc").clicked() {
@@ -935,7 +955,7 @@ impl DesktopApp {
         let settings = self.screen == Screen::Settings;
         let title = if settings { "Settings" } else { "Menu" };
         let window = egui::Window::new(title)
-            .id(egui::Id::new(if settings {
+            .id(egui::Id::unique(if settings {
                 "settings-popup"
             } else {
                 "pause-menu"
@@ -948,7 +968,7 @@ impl DesktopApp {
         let window = if settings {
             // Two panes like other recomps: grow with the window, never below the row
             // minimum; leave room for the title bar and margins even at 480×400.
-            let available = ctx.available_rect();
+            let available = self.menu_area;
             window.constrain_to(available).fixed_size(egui::vec2(
                 (available.width() * 0.85).clamp(theme::ROW_SIZE.x, 960.0),
                 (available.height() - 72.0).clamp(160.0, 600.0),
@@ -1021,7 +1041,7 @@ impl DesktopApp {
         }
         let picture = ui.interact(
             rect,
-            egui::Id::new("game-picture"),
+            egui::Id::unique("game-picture"),
             if on_title {
                 egui::Sense::hover()
             } else {
@@ -1100,8 +1120,8 @@ fn overlay_rect(
 }
 
 impl eframe::App for DesktopApp {
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.ui(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        DesktopApp::ui(self, ui);
     }
     fn on_exit(&mut self) {
         self.persist();

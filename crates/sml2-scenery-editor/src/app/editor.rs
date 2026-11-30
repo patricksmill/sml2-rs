@@ -205,13 +205,13 @@ impl EditorApp {
                     self.editor_tools(ctx, ui);
                     self.editor.tile_tray(ui);
                 });
-            egui::TopBottomPanel::bottom("scenery-status")
+            egui::Panel::bottom("scenery-status")
                 .frame(
                     egui::Frame::NONE
                         .fill(ui.visuals().panel_fill)
                         .inner_margin(5),
                 )
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     self.editor_status(ui);
                 });
             self.editor.canvas(ui);
@@ -380,7 +380,7 @@ impl EditorApp {
         // text entry should take these shortcuts away from the workspace.
         if self.editor.export.is_some()
             || egui::Popup::is_any_open(ctx)
-            || self.debug && ctx.wants_keyboard_input()
+            || self.debug && ctx.egui_wants_keyboard_input()
         {
             return;
         }

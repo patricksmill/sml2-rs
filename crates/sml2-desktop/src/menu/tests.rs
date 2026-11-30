@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_output::RunTest;
 
 fn frame(
     menu: &mut Menu,
@@ -9,13 +10,13 @@ fn frame(
     menu.start(input);
     let mut direction = 0;
     let mut origin = egui::Pos2::ZERO;
-    let _ = ctx.run(
+    let _ = ctx.run_test(
         egui::RawInput {
             events,
             ..Default::default()
         },
-        |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 origin = ui.cursor().min;
                 ui.allocate_ui(egui::vec2(440.0, 34.0), |ui| {
                     direction = menu.choice(ui, "Camera zoom", "125%".into());

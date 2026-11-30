@@ -17,7 +17,12 @@ fn export_workspace_previews() {
     for (width, height) in [(480, 400), (800, 720), (1600, 1000)] {
         for pass in 0..3 {
             let output = frame(&mut app, &ctx, (width as f32, height as f32), vec![]);
-            for (id, delta) in &output.textures_delta.set {
+            for (id, delta) in output
+                .textures_delta
+                .set
+                .iter()
+                .flat_map(|(id, deltas)| deltas.iter().map(move |delta| (id, delta)))
+            {
                 let egui::ImageData::Color(image) = &delta.image;
                 if let Some([x, y]) = delta.pos {
                     let texture = textures.get_mut(id).unwrap();
@@ -33,7 +38,7 @@ fn export_workspace_previews() {
             }
             if pass == 2 {
                 let mut image = ColorImage::filled([width, height], Color32::BLACK);
-                let meshes = ctx.tessellate(output.shapes, output.pixels_per_point);
+                let meshes = ctx.tessellate(output.shapes.clone(), output.pixels_per_point);
                 for primitive in meshes {
                     let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive else {
                         continue;
@@ -95,8 +100,8 @@ fn export_workspace_previews() {
                 screenshot::save(&file, &image).unwrap();
                 eprintln!("UI preview: {}", file.display());
             }
-            for id in output.textures_delta.free {
-                textures.remove(&id);
+            for id in &output.textures_delta.free {
+                textures.remove(id);
             }
         }
     }

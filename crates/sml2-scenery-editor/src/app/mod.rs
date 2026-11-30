@@ -196,7 +196,8 @@ impl EditorApp {
         }
     }
 
-    fn ui(&mut self, ctx: &Context) {
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         self.poll_imports(ctx);
         let focused = ctx.input(|i| i.focused);
         self.controllers.poll(
@@ -209,7 +210,7 @@ impl EditorApp {
             self.budget.reset();
         }
         self.shortcuts(ctx);
-        egui::TopBottomPanel::top("editor-presentation").show(ctx, |ui| {
+        egui::Panel::top("editor-presentation").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Game data…").clicked() {
                     self.navigate(ctx, Screen::Home);
@@ -244,8 +245,8 @@ impl EditorApp {
         let elapsed = self.last_update.elapsed();
         self.last_update = Instant::now();
         let running = self.screen == Screen::Game && focused && !self.paused;
-        let available = (ctx.available_rect().size()
-            - egui::Frame::central_panel(&ctx.style()).inner_margin.sum())
+        let available = (ui.available_size()
+            - egui::Frame::central_panel(ui.style()).inner_margin.sum())
             * ctx.pixels_per_point();
         let view = self
             .settings
@@ -259,7 +260,15 @@ impl EditorApp {
                 game.tick(keys, self.settings.audio_volume());
             }
         }
-        egui::CentralPanel::default().show(ctx, |ui| match self.screen {
+        // Panels claim the root's space in order, so the message bar goes before
+        // the central panel; a message raised below shows on the next frame.
+        if let Some(message) = &self.status {
+            egui::Panel::bottom("editor-message").show(ui, |ui| {
+                ui.label(message);
+            });
+        }
+        let had_status = self.status.is_some();
+        egui::CentralPanel::default().show(ui, |ui| match self.screen {
             Screen::Editor => self.editor_view(ctx, ui),
             Screen::Home => self.data_view(ctx, ui),
             Screen::Game => {
@@ -276,10 +285,8 @@ impl EditorApp {
             }
         });
         self.export_window(ctx);
-        if let Some(message) = &self.status {
-            egui::TopBottomPanel::bottom("editor-message").show(ctx, |ui| {
-                ui.label(message);
-            });
+        if self.status.is_some() && !had_status {
+            ctx.request_repaint();
         }
         self.redraws += 1;
         if self
@@ -325,8 +332,8 @@ impl EditorApp {
 }
 
 impl eframe::App for EditorApp {
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.ui(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        EditorApp::ui(self, ui);
     }
     fn raw_input_hook(&mut self, _: &Context, raw: &mut RawInput) {
         self.receive_input(raw);

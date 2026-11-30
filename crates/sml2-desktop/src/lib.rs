@@ -16,6 +16,8 @@ pub mod controllers;
 pub mod game;
 #[cfg(feature = "native")]
 mod menu;
+#[cfg(all(feature = "native", test))]
+mod test_output;
 
 #[cfg(feature = "native")]
 pub mod ui;

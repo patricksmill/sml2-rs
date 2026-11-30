@@ -193,7 +193,7 @@ impl FilePicker {
             return None;
         }
         let mut result = None;
-        let modal = egui::Modal::new(egui::Id::new("dx-rom-picker")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("dx-rom-picker")).show(ctx, |ui| {
             ui.set_width(560.0_f32.min((ctx.content_rect().width() - 40.0).max(240.0)));
             ui.horizontal(|ui| {
                 ui.heading(self.kind.title());

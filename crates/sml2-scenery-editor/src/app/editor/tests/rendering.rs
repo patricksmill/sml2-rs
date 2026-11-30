@@ -51,16 +51,16 @@ fn enabling_dx_after_opening_the_editor_restores_and_refreshes_its_graphics() {
     assert!(app.dx_worker.is_none());
     let dx_atlas = app.editor.atlas.as_ref().unwrap().texture.id();
     assert_ne!(dx_atlas, native_atlas);
-    let (_, delta) = output
+    let delta = output
         .textures_delta
         .set
-        .iter()
-        .find(|(id, _)| *id == dx_atlas)
+        .get(&dx_atlas)
+        .and_then(|deltas| deltas.first())
         .expect("the editor must upload its refreshed DX atlas");
     let eframe::egui::ImageData::Color(image) = &delta.image;
     assert!(image.pixels.iter().all(|pixel| *pixel == Color32::RED));
     assert!(
-        ctx.tessellate(output.shapes, output.pixels_per_point)
+        ctx.tessellate(output.shapes.clone(), output.pixels_per_point)
             .iter()
             .any(|shape| matches!(
                 &shape.primitive,
@@ -72,12 +72,7 @@ fn enabling_dx_after_opening_the_editor_restores_and_refreshes_its_graphics() {
     let output = frame(&mut app, &ctx, vec![]);
     let native_atlas = app.editor.atlas.as_ref().unwrap().texture.id();
     assert_ne!(native_atlas, dx_atlas);
-    let (_, delta) = output
-        .textures_delta
-        .set
-        .iter()
-        .find(|(id, _)| *id == native_atlas)
-        .unwrap();
+    let delta = &output.textures_delta.set[&native_atlas][0];
     let eframe::egui::ImageData::Color(image) = &delta.image;
     assert!(
         image
@@ -350,7 +345,7 @@ fn click_palette_control(
     app: &mut crate::app::EditorApp,
     ctx: &eframe::egui::Context,
     label: &str,
-) -> eframe::egui::FullOutput {
+) -> crate::test_output::TestOutput {
     use crate::app::tests::frame;
     use eframe::egui::{Event, Modifiers, PointerButton, Shape};
     let output = frame(app, ctx, vec![]);
@@ -416,12 +411,7 @@ fn regional_palette_preview_updates_visible_tiles_and_resets() {
     ] {
         let output = click_palette_control(&mut app, &ctx, label);
         let texture = app.editor.atlas.as_ref().unwrap().texture.id();
-        let (_, delta) = output
-            .textures_delta
-            .set
-            .iter()
-            .find(|(id, _)| *id == texture)
-            .unwrap();
+        let delta = &output.textures_delta.set[&texture][0];
         let eframe::egui::ImageData::Color(image) = &delta.image;
         assert!(image.pixels.iter().all(|pixel| *pixel == color), "{label}");
         if color == Color32::GREEN {

@@ -39,7 +39,7 @@ pub(super) fn frame(
     app: &mut EditorApp,
     ctx: &Context,
     events: Vec<egui::Event>,
-) -> egui::FullOutput {
+) -> crate::test_output::TestOutput {
     super::editor::tests::workspace_ui::frame(app, ctx, (800.0, 720.0), events)
 }
 

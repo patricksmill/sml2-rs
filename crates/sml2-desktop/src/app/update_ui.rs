@@ -80,7 +80,7 @@ impl DesktopApp {
         }
         let release = self.updater.release();
         egui::Window::new("Updates")
-            .id(Id::new("update-notice"))
+            .id(Id::unique("update-notice"))
             .anchor(Align2::RIGHT_TOP, egui::vec2(-16.0, 56.0))
             .collapsible(false)
             .resizable(false)
@@ -191,7 +191,7 @@ impl DesktopApp {
         }
         let mut open = self.about_open;
         egui::Window::new("About Six Golden Coins")
-            .id(Id::new("about-window"))
+            .id(Id::unique("about-window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

@@ -8,7 +8,7 @@ fn button_frame(
     ctx: &egui::Context,
     button: &Button,
     pressed: bool,
-) -> egui::FullOutput {
+) -> crate::test_output::TestOutput {
     let events = match button {
         Button::Key(name) => {
             let key = egui::Key::from_name(name).unwrap();

@@ -86,7 +86,7 @@ pub fn run(options: Options) -> Result<(), String> {
             viewport,
             renderer: eframe::Renderer::Wgpu,
             wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
-                on_surface_error: std::sync::Arc::new(surface_error_action),
+                on_surface_status: std::sync::Arc::new(surface_error_action),
                 ..Default::default()
             },
             ..Default::default()
@@ -120,29 +120,33 @@ fn import_rom(path: &std::path::Path) -> Result<crate::settings::VanillaInstall,
 /// leaks the textures egui uploaded before acquiring. Windows reports
 /// `Outdated` constantly while minimized at 0×0, where a rebuild at the last
 /// size would fail, so it keeps skipping.
-fn recreates_surface(error: &eframe::wgpu::SurfaceError, linux: bool) -> bool {
-    use eframe::wgpu::SurfaceError;
-    linux && matches!(error, SurfaceError::Outdated | SurfaceError::Lost)
+fn recreates_surface(status: &eframe::wgpu::CurrentSurfaceTexture, linux: bool) -> bool {
+    use eframe::wgpu::CurrentSurfaceTexture;
+    linux
+        && matches!(
+            status,
+            CurrentSurfaceTexture::Outdated | CurrentSurfaceTexture::Lost
+        )
 }
 
 fn surface_error_action(
-    error: eframe::wgpu::SurfaceError,
+    status: &eframe::wgpu::CurrentSurfaceTexture,
 ) -> eframe::egui_wgpu::SurfaceErrorAction {
     use eframe::egui_wgpu::SurfaceErrorAction;
-    use eframe::wgpu::SurfaceError;
+    use eframe::wgpu::CurrentSurfaceTexture;
     use std::sync::atomic::{AtomicU8, Ordering};
 
-    let recreate = recreates_surface(&error, cfg!(target_os = "linux"));
+    let recreate = recreates_surface(status, cfg!(target_os = "linux"));
     // Report each kind once: no logger is installed, and this is the only
     // evidence a user can paste from a dropped-frame report.
     static REPORTED: AtomicU8 = AtomicU8::new(0);
     let bit = 1
-        << match error {
-            SurfaceError::Timeout => 0,
-            SurfaceError::Outdated => 1,
-            SurfaceError::Lost => 2,
-            SurfaceError::OutOfMemory => 3,
-            SurfaceError::Other => 4,
+        << match status {
+            CurrentSurfaceTexture::Timeout => 0,
+            CurrentSurfaceTexture::Outdated => 1,
+            CurrentSurfaceTexture::Lost => 2,
+            CurrentSurfaceTexture::Occluded => 3,
+            _ => 4,
         };
     if REPORTED.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
         let action = if recreate {
@@ -150,12 +154,12 @@ fn surface_error_action(
         } else {
             "skipping the frame"
         };
-        eprintln!("note: graphics frame dropped ({error}); {action}");
+        eprintln!("note: graphics frame dropped ({status:?}); {action}");
     }
-    if recreate {
-        SurfaceErrorAction::RecreateSurface
-    } else {
-        SurfaceErrorAction::SkipFrame
+    match status {
+        CurrentSurfaceTexture::Outdated if recreate => SurfaceErrorAction::Reconfigure,
+        _ if recreate => SurfaceErrorAction::RecreateSurface,
+        _ => SurfaceErrorAction::SkipFrame,
     }
 }
 
@@ -204,21 +208,21 @@ fn set_taskbar_icon(cc: &eframe::CreationContext<'_>) {
 #[cfg(test)]
 mod tests {
     use super::{Options, recreates_surface};
-    use eframe::wgpu::SurfaceError;
+    use eframe::wgpu::CurrentSurfaceTexture;
 
     #[test]
     fn linux_rebuilds_a_stale_swapchain_instead_of_dropping_frames_forever() {
-        for error in [SurfaceError::Outdated, SurfaceError::Lost] {
-            assert!(recreates_surface(&error, true));
+        for status in [CurrentSurfaceTexture::Outdated, CurrentSurfaceTexture::Lost] {
+            assert!(recreates_surface(&status, true));
             // Minimized Windows windows report Outdated at 0x0.
-            assert!(!recreates_surface(&error, false));
+            assert!(!recreates_surface(&status, false));
         }
-        for error in [
-            SurfaceError::Timeout,
-            SurfaceError::OutOfMemory,
-            SurfaceError::Other,
+        for status in [
+            CurrentSurfaceTexture::Timeout,
+            CurrentSurfaceTexture::Occluded,
+            CurrentSurfaceTexture::Validation,
         ] {
-            assert!(!recreates_surface(&error, true));
+            assert!(!recreates_surface(&status, true));
         }
     }
 

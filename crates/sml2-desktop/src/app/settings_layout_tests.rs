@@ -1,11 +1,12 @@
 use super::{tests::app, *};
+use crate::test_output::RunTest;
 
 fn frame(
     app: &mut DesktopApp,
     ctx: &Context,
     size: egui::Vec2,
     events: Vec<egui::Event>,
-) -> egui::FullOutput {
+) -> crate::test_output::TestOutput {
     let mut raw = RawInput {
         focused: true,
         time: Some(ctx.input(|input| input.time) + 0.25),
@@ -17,10 +18,10 @@ fn frame(
         .get_mut(&egui::ViewportId::ROOT)
         .unwrap()
         .inner_rect = raw.screen_rect;
-    ctx.run(raw, |ctx| app.ui(ctx))
+    ctx.run_test(raw, |ui| app.ui(ui))
 }
 
-fn text_rect(output: &egui::FullOutput, label: &str) -> egui::Rect {
+fn text_rect(output: &crate::test_output::TestOutput, label: &str) -> egui::Rect {
     let texts: Vec<_> = output
         .shapes
         .iter()
@@ -37,7 +38,7 @@ fn text_rect(output: &egui::FullOutput, label: &str) -> egui::Rect {
     rect
 }
 
-fn settle(app: &mut DesktopApp, ctx: &Context, size: egui::Vec2) -> egui::FullOutput {
+fn settle(app: &mut DesktopApp, ctx: &Context, size: egui::Vec2) -> crate::test_output::TestOutput {
     frame(app, ctx, size, vec![]);
     frame(app, ctx, size, vec![]);
     frame(app, ctx, size, vec![])
@@ -76,9 +77,9 @@ fn settings_dialog_tabs_and_footer_stay_fixed_across_pages_and_window_sizes() {
             app.page = page;
             let output = settle(&mut app, &ctx, size);
             let window = ctx
-                .memory(|memory| memory.area_rect(egui::Id::new("settings-popup")))
+                .memory(|memory| memory.area_rect(egui::Id::unique("settings-popup")))
                 .unwrap();
-            assert!(ctx.available_rect().contains_rect(window));
+            assert!(app.menu_area.contains_rect(window));
             let tabs = Page::ALL.map(|page| text_rect(&output, page.label()));
             let back = text_rect(&output, "Back");
             text_rect(&output, "Esc: back · PgUp/PgDn or LB/RB: page");
@@ -118,6 +119,8 @@ fn scrolled_settings_keep_tabs_and_back_reachable_by_mouse_and_controller() {
                     unit: egui::MouseWheelUnit::Point,
                     delta: egui::vec2(0.0, -1000.0),
                     modifiers: Default::default(),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
                 },
             ],
         );
