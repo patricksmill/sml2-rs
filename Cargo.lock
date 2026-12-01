@@ -3160,7 +3160,7 @@ dependencies = [
 
 [[package]]
 name = "sml2-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3168,7 +3168,7 @@ dependencies = [
 
 [[package]]
 name = "sml2-desktop"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "directories",
  "eframe",
@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "sml2-dx"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3206,7 +3206,7 @@ dependencies = [
 
 [[package]]
 name = "sml2-extract"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "png",
  "serde",
@@ -3217,7 +3217,7 @@ dependencies = [
 
 [[package]]
 name = "sml2-runtime"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cpal",
  "minifb",
@@ -3230,7 +3230,7 @@ dependencies = [
 
 [[package]]
 name = "sml2-scenery-editor"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "eframe",
  "rfd",

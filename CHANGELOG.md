@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.4.1] - 2026-11-30
+
+SML2DX through RecompLauncher, the full settings list in the launcher, and a Windows fullscreen fix.
+
 ### Added
 - RecompLauncher can take SML2DX v1.8.1 as an optional second input (the IPS
   patch, the patched ROM, or a zip of either). The game installs it at launch
@@ -15,8 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The DX import accepts a `.zip` holding exactly one DX ROM or `.ips` patch.
 - RecompLauncher's game settings follow the in-game Settings menu: status bar,
   palette filter, widescreen, camera zoom, integer scaling, volume levels,
-  mute and stick dead zone join fullscreen, motion smoothing and expanded
-  levels.
+  mute, stick dead zone, DX Mode and character join fullscreen, motion
+  smoothing and expanded levels.
 
 ### Fixed
 - On Windows, starting in fullscreen fills the screen instead of opening a
