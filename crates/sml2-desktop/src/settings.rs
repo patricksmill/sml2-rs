@@ -384,6 +384,45 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
+    /// RecompLauncher writes each `set` value into settings.json as raw JSON.
+    /// Every value the manifest offers must load, and its defaults must be
+    /// the game's own.
+    #[test]
+    fn every_launcher_setting_value_loads() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../../../recomplauncher.json")).unwrap();
+        let defaults = serde_json::to_value(Settings::default()).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        let load = |key: &str, raw: &str| {
+            let mut value = defaults.clone();
+            value[key] = serde_json::from_str(raw)
+                .unwrap_or_else(|e| panic!("{key} = {raw} is not JSON: {e}"));
+            fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            let settings = Settings::load(&path).unwrap_or_else(|e| panic!("{key} = {raw}: {e}"));
+            serde_json::to_value(settings).unwrap()[key].clone()
+        };
+        for setting in manifest["settings"].as_array().unwrap() {
+            for (key, raw) in setting["defaults"].as_object().unwrap() {
+                let raw = raw.as_str().unwrap();
+                assert_eq!(load(key, raw), defaults[key], "default {key} = {raw}");
+            }
+            for choice in setting["choices"].as_array().into_iter().flatten() {
+                for (key, raw) in choice["set"].as_object().unwrap() {
+                    load(key, raw.as_str().unwrap());
+                }
+            }
+            if let Some(slider) = setting.get("slider") {
+                let key = slider["key"].as_str().unwrap();
+                for end in ["min", "max"] {
+                    let raw = slider[end].to_string();
+                    let loaded = load(key, &raw).as_f64().unwrap();
+                    assert!((loaded - slider[end].as_f64().unwrap()).abs() < 1e-6, "{key} {end}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn settings_saved_before_expanded_levels_load_with_them_on() {
         let mut value = serde_json::to_value(Settings::default()).unwrap();

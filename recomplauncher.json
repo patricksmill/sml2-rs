@@ -43,8 +43,8 @@
     {
       "id": "fullscreen",
       "label": "Fullscreen",
-      "help": "Start the game in fullscreen. F11 switches while playing.",
-      "group": "Display",
+      "help": "Fill the whole screen without window borders. F11 switches while playing.",
+      "group": "Screen",
       "choices": [
         { "label": "Off", "set": { "fullscreen": "false" } },
         { "label": "On", "set": { "fullscreen": "true" } }
@@ -52,10 +52,83 @@
       "defaults": { "fullscreen": "false" }
     },
     {
+      "id": "integer_scaling",
+      "label": "Integer Scaling",
+      "help": "Scale the picture by whole numbers only, so every game pixel is the same size. Off fills more of the screen.",
+      "group": "Screen",
+      "choices": [
+        { "label": "On", "set": { "integer_scaling": "true" } },
+        { "label": "Off", "set": { "integer_scaling": "false" } }
+      ],
+      "defaults": { "integer_scaling": "true" }
+    },
+    {
+      "id": "hud_style",
+      "label": "Status Bar",
+      "help": "Original draws the status bar as a strip along the bottom. Modern floats the same counters in the corners of the view.",
+      "group": "HUD",
+      "choices": [
+        { "label": "Original", "set": { "hud_style": "\"Classic\"" } },
+        { "label": "Modern", "set": { "hud_style": "\"Modern\"" } }
+      ],
+      "defaults": { "hud_style": "\"Classic\"" }
+    },
+    {
+      "id": "filter",
+      "label": "Palette Filter",
+      "help": "Colors the four Game Boy shades. F4 cycles filters in game, including the Super Game Boy palettes.",
+      "group": "Color",
+      "choices": [
+        { "label": "Grayscale", "set": { "filter": "\"Gray\"" } },
+        { "label": "DMG green", "set": { "filter": "\"Dmg\"" } },
+        { "label": "Pocket", "set": { "filter": "\"Pocket\"" } },
+        { "label": "GBC auto", "set": { "filter": "\"Gbc\"" } },
+        { "label": "Amber", "set": { "filter": "\"Amber\"" } }
+      ],
+      "defaults": { "filter": "\"Gray\"" }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen",
+      "help": "Show more of each level to the sides. A wider view spawns enemies and items earlier, so play differs from the original.",
+      "group": "View",
+      "choices": [
+        { "label": "Off", "set": { "widescreen": "\"Off\"" } },
+        { "label": "16:9", "set": { "widescreen": "\"Wide16x9\"" } },
+        { "label": "21:9", "set": { "widescreen": "\"Wide21x9\"" } },
+        { "label": "Window size", "set": { "widescreen": "\"WindowSize\"" } }
+      ],
+      "defaults": { "widescreen": "\"Off\"" }
+    },
+    {
+      "id": "camera_zoom",
+      "label": "Camera Zoom",
+      "help": "Pull the camera back to show more of the level above and below. A larger view spawns enemies and items earlier.",
+      "group": "View",
+      "choices": [
+        { "label": "100%", "set": { "camera_zoom": "\"Native\"" } },
+        { "label": "125%", "set": { "camera_zoom": "\"Zoom125\"" } },
+        { "label": "150%", "set": { "camera_zoom": "\"Zoom150\"" } },
+        { "label": "200%", "set": { "camera_zoom": "\"Zoom200\"" } }
+      ],
+      "defaults": { "camera_zoom": "\"Native\"" }
+    },
+    {
+      "id": "motion_smoothing",
+      "label": "Motion Smoothing",
+      "help": "Draw levels between game frames on displays faster than 60 Hz. The picture runs one frame behind.",
+      "group": "View",
+      "choices": [
+        { "label": "Off", "set": { "motion_smoothing": "false" } },
+        { "label": "On", "set": { "motion_smoothing": "true" } }
+      ],
+      "defaults": { "motion_smoothing": "false" }
+    },
+    {
       "id": "expanded_levels",
       "label": "Expanded Levels",
-      "help": "Play levels rebuilt into one map where the original stitched sections together.",
-      "group": "Mods",
+      "help": "Play levels the original joined with pipe jumps as one connected map. Off restores the original layouts.",
+      "group": "Levels",
       "choices": [
         { "label": "On", "set": { "expanded_levels": "true" } },
         { "label": "Off", "set": { "expanded_levels": "false" } }
@@ -63,15 +136,59 @@
       "defaults": { "expanded_levels": "true" }
     },
     {
-      "id": "motion_smoothing",
-      "label": "Motion Smoothing",
-      "help": "Draw levels between game ticks on fast displays.",
-      "group": "Mods",
+      "id": "volume",
+      "label": "Volume",
+      "help": "Overall loudness. Music and sound effects scale within it.",
+      "group": "Sound",
+      "slider": { "key": "volume", "min": 0, "max": 1, "step": 0.1, "format": "%.1f" },
+      "defaults": { "volume": "0.7" }
+    },
+    {
+      "id": "music_volume",
+      "label": "Music",
+      "help": "Background music, relative to the overall volume.",
+      "group": "Sound",
+      "slider": { "key": "music_volume", "min": 0, "max": 1, "step": 0.1, "format": "%.1f" },
+      "defaults": { "music_volume": "1.0" }
+    },
+    {
+      "id": "effects_volume",
+      "label": "Sound Effects",
+      "help": "Jumps, coins, enemies and other sounds, relative to the overall volume.",
+      "group": "Sound",
+      "slider": { "key": "effects_volume", "min": 0, "max": 1, "step": 0.1, "format": "%.1f" },
+      "defaults": { "effects_volume": "1.0" }
+    },
+    {
+      "id": "muted",
+      "label": "Mute",
+      "help": "Silence all sound without changing the levels.",
+      "group": "Sound",
       "choices": [
-        { "label": "Off", "set": { "motion_smoothing": "false" } },
-        { "label": "On", "set": { "motion_smoothing": "true" } }
+        { "label": "Off", "set": { "muted": "false" } },
+        { "label": "On", "set": { "muted": "true" } }
       ],
-      "defaults": { "motion_smoothing": "false" }
+      "defaults": { "muted": "false" }
+    },
+    {
+      "id": "dead_zone",
+      "label": "Stick Dead Zone",
+      "help": "How far the analog stick must move before it counts as a direction. Raise it if Mario drifts on his own.",
+      "group": "Controller",
+      "slider": { "key": "dead_zone", "min": 0.1, "max": 0.8, "step": 0.05, "format": "%.2f" },
+      "defaults": { "dead_zone": "0.3" }
+    },
+    {
+      "id": "show_toolbar",
+      "label": "Toolbar",
+      "help": "Draw the top toolbar. F10 shows it again while it is hidden.",
+      "group": "Advanced",
+      "choices": [
+        { "label": "On", "set": { "show_toolbar": "true" } },
+        { "label": "Off", "set": { "show_toolbar": "false" } }
+      ],
+      "defaults": { "show_toolbar": "true" },
+      "advanced": true
     }
   ],
   "saves": ["{data}/saves", "{data}/settings.json"]

@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and turns DX Mode on the first time, and rebuilds the DX graphics from it
   after updates without asking for the file again.
 - The DX import accepts a `.zip` holding exactly one DX ROM or `.ips` patch.
+- RecompLauncher's game settings follow the in-game Settings menu: status bar,
+  palette filter, widescreen, camera zoom, integer scaling, volume levels,
+  mute and stick dead zone join fullscreen, motion smoothing and expanded
+  levels.
+
+### Fixed
+- On Windows, starting in fullscreen fills the screen instead of opening a
+  borderless window at the windowed size.
 
 ## [v0.4.0] - 2026-11-30
 
