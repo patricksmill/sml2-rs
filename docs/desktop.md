@@ -78,6 +78,13 @@ filter and reports an error in Settings -> Game. Saves/progress remain shared.
 Imported data stays in the local `dx` cache; startup validates its identity,
 base assets and integrity before use.
 
+`--dx FILE` (or `--dx=FILE`) takes the DX ROM, its IPS or a zip of either at
+launch; RecompLauncher passes its optional DX input this way. The installed
+graphics are reused while they match, and the file is imported again only when
+they are missing or outdated, such as after an update. The first install turns
+DX Mode on; later launches keep the player's choice. A file that fails starts
+the game without DX and shows the reason in Settings -> Game.
+
 ## Controls and settings
 
 | Action | Keyboard | Controller |

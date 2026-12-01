@@ -17,6 +17,29 @@ pub(super) fn prepare_tick(
 }
 
 impl DesktopApp {
+    /// Startup: `--dx` (from RecompLauncher) installs or keeps DX graphics; a
+    /// bad file starts the game without DX and says why in Settings.
+    pub(super) fn launch_dx(&mut self) {
+        let Some(path) = self.options.dx.clone() else {
+            return self.restore_dx();
+        };
+        let assets = self.options.assets.clone();
+        let installed = self.settings.dx_installation.clone();
+        self.dx_enable_on_install = installed.is_none();
+        self.dx_message = "Checking DX graphics…".into();
+        self.dx_restore = true;
+        self.dx_worker = Some(Worker::start(move |cancel, progress| {
+            dx_import::presentation(dx_import::launch(
+                &dx_import::cache_root()?,
+                &assets,
+                installed,
+                &path,
+                cancel,
+                progress,
+            ))
+        }));
+    }
+
     pub(super) fn restore_dx(&mut self) {
         let Some(key) = self.settings.dx_installation.clone() else {
             return;
@@ -84,6 +107,7 @@ impl DesktopApp {
                         .as_ref()
                         .is_some_and(|w| w.cancelled.load(std::sync::atomic::Ordering::Acquire));
                     let restore = self.dx_restore;
+                    let enable = std::mem::take(&mut self.dx_enable_on_install);
                     self.dx_restore = false;
                     self.dx_worker = None;
                     if cancelled {
@@ -94,6 +118,12 @@ impl DesktopApp {
                             Ok((key, bundle)) => {
                                 self.settings.dx_installation = Some(key);
                                 self.dx_bundle = Some((bundle).into());
+                                self.library.dx_installed = true;
+                                self.library.dx_error.clear();
+                                if enable {
+                                    self.settings.dx_mode = true;
+                                    self.library.dx_mode = true;
+                                }
                                 self.dx_message = format!("Installed {}", sml2_dx::REVISION);
                             }
                             Err(error) if restore => self.fail_dx_restore(error),
@@ -126,6 +156,7 @@ impl DesktopApp {
         let assets = self.options.assets.clone();
         self.dx_picker = None;
         self.dx_restore = false;
+        self.dx_enable_on_install = false;
         // Enter/Space used by the picker must not activate a Home menu item.
         self.input.suppress_until_release();
         self.menu = Default::default();

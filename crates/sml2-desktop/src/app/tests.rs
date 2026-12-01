@@ -35,6 +35,7 @@ pub(super) fn app() -> (DesktopApp, Context, PathBuf) {
         screenshot: None,
         launch_library: false,
         rom: None,
+        dx: None,
     };
     let ctx = Context::default();
     let mut app = DesktopApp::new(&ctx, options, Settings::default(), None);
@@ -107,6 +108,7 @@ fn play_flag_skips_the_title_for_the_overworld() {
         screenshot: None,
         launch_library: false,
         rom: None,
+        dx: None,
     };
     let restarted = DesktopApp::new(&Context::default(), options, Settings::default(), None);
     assert_eq!(restarted.screen, Screen::Game);
@@ -195,6 +197,7 @@ fn quit_to_title_from_the_map_opens_the_in_game_title() {
         screenshot: None,
         launch_library: false,
         rom: None,
+        dx: None,
     };
     let mut app = DesktopApp::new(&Context::default(), options, Settings::default(), None);
     app.controllers = Controllers::disconnected();
@@ -788,6 +791,7 @@ fn home_pipes_show_the_saved_stage_tally_across_a_restart() {
         screenshot: None,
         launch_library: false,
         rom: None,
+        dx: None,
     };
     let restarted = DesktopApp::new(&Context::default(), options, Settings::default(), None);
     assert_eq!(tally(&restarted), Some(0x31));
@@ -1091,6 +1095,7 @@ fn library_launch_checks_the_saved_install_and_keeps_play_off() {
         screenshot: None,
         launch_library: true,
         rom: None,
+        dx: None,
     };
     let mut settings = crate::settings::Settings::default();
     settings.vanilla = Some(crate::settings::VanillaInstall {
@@ -1147,6 +1152,7 @@ fn library_launch_checks_the_saved_install_and_keeps_play_off() {
             screenshot: None,
             launch_library: true,
             rom: None,
+            dx: None,
         },
         crate::settings::Settings::default(),
         None,

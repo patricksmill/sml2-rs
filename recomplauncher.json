@@ -12,6 +12,16 @@
       "dumps": [
         { "name": "USA, Europe (v1.0)", "size": 524288, "crc32": "d5ec24e4" }
       ]
+    },
+    {
+      "id": "dx",
+      "role": "dlc",
+      "optional": true,
+      "label": "Optional: SML2DX v1.8.1, its .ips patch or the patched ROM (or zipped). Adds DX Mode.",
+      "formats": [{ "type": "file", "extensions": ["ips", "gbc", "gb", "zip"] }],
+      "dumps": [
+        { "name": "SML2DX v1.8.1", "size": 1048576, "crc32": "f0799017" }
+      ]
     }
   ],
   "start": {
@@ -20,7 +30,7 @@
       "Six Golden Coins.app",
       "SixGoldenCoins-linux-x86_64.AppImage"
     ],
-    "args": ["--rom", "{input:game}"]
+    "args": ["--rom", "{input:game}", "--dx={input:dx}"]
   },
   "config": [
     {

@@ -23,13 +23,23 @@ pub fn read_rom(path: &Path) -> Result<Vec<u8>, String> {
     file.take(MAX_READ as u64)
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
-    if bytes.starts_with(b"PK\x03\x04") {
-        return read_zipped_rom(path);
+    if bytes.starts_with(ZIP_MAGIC) {
+        return read_zip_entry(path, &["gb", "gbc"], ".gb or .gbc ROM", MAX_READ as u64)
+            .map(|(_, bytes)| bytes);
     }
     Ok(bytes)
 }
 
-fn read_zipped_rom(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
+
+/// The one entry in the zip at `path` with one of `extensions`, read up to
+/// `limit` bytes, with its name. `what` names the wanted file in errors.
+pub(crate) fn read_zip_entry(
+    path: &Path,
+    extensions: &[&str],
+    what: &str,
+    limit: u64,
+) -> Result<(String, Vec<u8>), String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|error| format!("The zip file is unreadable: {error}"))?;
@@ -45,24 +55,31 @@ fn read_zipped_rom(path: &Path) -> Result<Vec<u8>, String> {
                 .extension()
                 .and_then(|extension| extension.to_str())
                 .is_some_and(|extension| {
-                    extension.eq_ignore_ascii_case("gb") || extension.eq_ignore_ascii_case("gbc")
+                    extensions
+                        .iter()
+                        .any(|wanted| extension.eq_ignore_ascii_case(wanted))
                 })
         })
         .collect();
     let name = match roms.as_slice() {
         [name] => name,
-        [] => return Err("The zip file has no .gb or .gbc ROM in it.".into()),
-        _ => return Err("The zip file has more than one ROM in it. Pick the ROM itself.".into()),
+        [] => return Err(format!("The zip file has no {what} in it.")),
+        _ => {
+            return Err(format!(
+                "The zip file has more than one {what} in it. Pick the file itself."
+            ));
+        }
     };
+    let name = name.clone();
     let entry = archive
-        .by_name(name)
+        .by_name(&name)
         .map_err(|error| format!("The zip file is unreadable: {error}"))?;
     let mut bytes = Vec::new();
     entry
-        .take(MAX_READ as u64)
+        .take(limit)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("The zip file is unreadable: {error}"))?;
-    Ok(bytes)
+    Ok((name, bytes))
 }
 
 /// Verify `rom` and make `dest` its install. Every supported ROM extracts to

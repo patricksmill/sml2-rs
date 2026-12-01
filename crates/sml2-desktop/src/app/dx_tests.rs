@@ -287,6 +287,39 @@ fn cancelled_and_failed_replacements_preserve_selected_installation() {
     let _ = std::fs::remove_dir_all(path);
 }
 
+#[test]
+fn a_launch_install_turns_dx_mode_on_only_the_first_time() {
+    let (mut app, _, path) = super::tests::app();
+    let key = CacheKey::new("1".repeat(64));
+    for (first, expected) in [(true, true), (false, false)] {
+        app.settings.dx_mode = false;
+        app.dx_enable_on_install = first;
+        let installed = key.clone();
+        app.dx_worker = Some(Worker::start(move |_, _| Ok((installed, red_bundle()))));
+        wait_for_dx(&mut app);
+        assert_eq!(app.settings.dx_installation, Some(key.clone()));
+        assert_eq!(app.settings.dx_mode, expected);
+        assert!(app.library.dx_installed);
+        assert!(!app.dx_enable_on_install);
+    }
+    let _ = std::fs::remove_dir_all(path);
+}
+
+#[test]
+fn a_bad_launch_dx_file_starts_without_dx_and_says_why() {
+    let (mut app, _, path) = super::tests::app();
+    app.settings.dx_mode = true;
+    app.options.dx = Some(path.join("missing-dx.ips"));
+    app.launch_dx();
+    assert!(app.dx_enable_on_install);
+    wait_for_dx(&mut app);
+    assert!(!app.settings.dx_mode);
+    assert!(app.settings.dx_installation.is_none());
+    assert!(!app.library.dx_error.is_empty());
+    assert!(app.game.is_some());
+    let _ = std::fs::remove_dir_all(path);
+}
+
 /// Every level's BG colors are pure red; every tile is blank.
 pub(super) fn red_bundle() -> sml2_dx::Presentation {
     let level = sml2_dx::LevelGraphics {

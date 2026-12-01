@@ -21,8 +21,17 @@ fn run() -> Result<(), String> {
     let mut explicit_assets = false;
     let mut args = std::env::args().skip(1);
     while let Some(argument) = args.next() {
+        // RecompLauncher passes an optional input as one `--flag=value` argument.
+        let (argument, mut inline) = match argument.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => {
+                (flag.to_owned(), Some(value.to_owned()))
+            }
+            _ => (argument, None),
+        };
         let mut value = || {
-            args.next()
+            inline
+                .take()
+                .or_else(|| args.next())
                 .ok_or_else(|| format!("{argument} needs a value"))
         };
         match argument.as_str() {
@@ -31,6 +40,8 @@ fn run() -> Result<(), String> {
                 explicit_assets = true;
             }
             "--rom" => options.rom = Some(PathBuf::from(value()?)),
+            // A skipped optional input may arrive empty: play without DX.
+            "--dx" => options.dx = Some(value()?).filter(|v| !v.is_empty()).map(PathBuf::from),
             "--config" => options.paths.settings = PathBuf::from(value()?),
             "--save" => options.paths.save = PathBuf::from(value()?),
             "--no-audio" => options.audio = false,
@@ -77,7 +88,7 @@ fn run() -> Result<(), String> {
             "--screenshot" => options.screenshot = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
                 println!(
-                    "sml2 [--rom FILE] [--assets DIR] [--config FILE] [--save FILE] [--play] [--title] [--file-select] [--room 9..14] [--reveal] [--filter gray|dmg|pocket|gbc|sgb|sgb-1a..sgb-4h|amber]\n  [--scale 1..8] [--fullscreen] [--no-audio]\n  Validation: --smoke-frames N [--screenshot FILE]\n\nLaunch opens the in-game title. --play skips to the overworld.\nEsc / Controller Start: menu | F11: fullscreen | +/-: zoom\nF1: debug | F10: toolbar | F2: debug pause | F3: one tick"
+                    "sml2 [--rom FILE] [--dx FILE] [--assets DIR] [--config FILE] [--save FILE] [--play] [--title] [--file-select] [--room 9..14] [--reveal] [--filter gray|dmg|pocket|gbc|sgb|sgb-1a..sgb-4h|amber]\n  [--scale 1..8] [--fullscreen] [--no-audio]\n  Validation: --smoke-frames N [--screenshot FILE]\n\nLaunch opens the in-game title. --play skips to the overworld.\nEsc / Controller Start: menu | F11: fullscreen | +/-: zoom\nF1: debug | F10: toolbar | F2: debug pause | F3: one tick"
                 );
                 return Ok(());
             }

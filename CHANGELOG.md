@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- RecompLauncher can take SML2DX v1.8.1 as an optional second input (the IPS
+  patch, the patched ROM, or a zip of either). The game installs it at launch
+  and turns DX Mode on the first time, and rebuilds the DX graphics from it
+  after updates without asking for the file again.
+- The DX import accepts a `.zip` holding exactly one DX ROM or `.ips` patch.
+
 ## [v0.4.0] - 2026-11-30
 
 Pumpkin Zone map and boss scenery, RecompLauncher support with achievements, a connected Mario Zone 1, and a Wayland fullscreen fix.

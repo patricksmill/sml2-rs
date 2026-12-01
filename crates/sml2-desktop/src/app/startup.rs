@@ -23,6 +23,9 @@ pub struct Options {
     pub launch_library: bool,
     /// `--rom`: import this ROM before the game opens.
     pub rom: Option<PathBuf>,
+    /// `--dx`: the SML2DX ROM, IPS patch or zip to install, or to keep
+    /// using while the installed graphics still match.
+    pub dx: Option<PathBuf>,
 }
 impl Options {
     pub fn defaults() -> Result<Self, String> {
@@ -42,6 +45,7 @@ impl Options {
             screenshot: None,
             launch_library: false,
             rom: None,
+            dx: None,
         })
     }
 
@@ -74,7 +78,9 @@ pub fn run(options: Options) -> Result<(), String> {
     let viewport = egui::ViewportBuilder::default()
         .with_inner_size(settings.window_size)
         .with_min_inner_size([480.0, 400.0])
-        .with_fullscreen(settings.fullscreen)
+        // Windows keeps a window made fullscreen before it is shown at its
+        // windowed size; `DesktopApp` enters fullscreen on the first frame.
+        .with_fullscreen(settings.fullscreen && !cfg!(windows))
         .with_icon(icon)
         // Wayland ignores the icon above; shells match this ID to sml2.desktop.
         .with_app_id("sml2");

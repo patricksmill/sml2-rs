@@ -80,24 +80,48 @@ pub fn import_path(
     Ok((key, bundle))
 }
 
-fn read_input(assets: &Path, path: &Path) -> Result<Vec<u8>, ImportError> {
-    use std::io::Read;
-    let is_patch = path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("ips"));
-    // One-byte literal records have six bytes of overhead. Bound redundant
-    // records too, without limiting the patch to the expanded ROM's byte size.
-    let limit = if is_patch {
+/// A patch can be up to eight times the ROM: one-byte literal records carry
+/// six bytes of overhead, and redundant records are bounded too.
+fn limit(is_patch: bool) -> usize {
+    if is_patch {
         8 * sml2_dx::ROM_LEN
     } else {
         sml2_dx::ROM_LEN
-    };
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(limit as u64 + 1)
+    }
+}
+
+fn is_patch(name: &Path) -> bool {
+    name.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ips"))
+}
+
+/// The DX ROM, its IPS patch, or a zip holding exactly one of them.
+fn read_file(path: &Path) -> Result<(bool, Vec<u8>), ImportError> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut magic = Vec::new();
+    (&mut file).take(4).read_to_end(&mut magic)?;
+    if magic == crate::vanilla_import::ZIP_MAGIC {
+        let (name, bytes) = crate::vanilla_import::read_zip_entry(
+            path,
+            &["gb", "gbc", "ips"],
+            "DX ROM or .ips patch",
+            limit(true) as u64 + 1,
+        )
+        .map_err(ImportError::Io)?;
+        return Ok((is_patch(Path::new(&name)), bytes));
+    }
+    let is_patch = is_patch(path);
+    let mut bytes = magic;
+    file.take(limit(is_patch) as u64 + 1 - bytes.len() as u64)
         .read_to_end(&mut bytes)?;
+    Ok((is_patch, bytes))
+}
+
+fn read_input(assets: &Path, path: &Path) -> Result<Vec<u8>, ImportError> {
+    let (is_patch, bytes) = read_file(path)?;
     if is_patch {
-        if bytes.len() > limit {
+        if bytes.len() > limit(true) {
             return Err(ImportError::InvalidPatch("the patch is too large".into()));
         }
         let base = crate::vanilla_import::read_rom(&assets.join(sml2_dx::SOURCE_ROM))
@@ -113,6 +137,27 @@ fn read_input(assets: &Path, path: &Path) -> Result<Vec<u8>, ImportError> {
     } else {
         Ok(bytes)
     }
+}
+
+/// `--dx` at launch: the installed DX graphics while they still match the
+/// base assets and this importer, otherwise a fresh import of `path`.
+pub fn launch(
+    root: &Path,
+    assets: &Path,
+    installed: Option<CacheKey>,
+    path: &Path,
+    cancel: &AtomicBool,
+    progress: impl Fn(&'static str),
+) -> Result<(CacheKey, Bundle), ImportError> {
+    if let Some(key) = installed {
+        progress("Checking installed DX graphics…");
+        match restore(root, assets, key, cancel) {
+            Err(ImportError::Cancelled) => return Err(ImportError::Cancelled),
+            Ok(found) => return Ok(found),
+            Err(_) => {}
+        }
+    }
+    import_path(root, assets, path, cancel, progress)
 }
 
 pub fn restore(
@@ -220,6 +265,63 @@ mod tests {
         std::fs::write(assets.join(sml2_dx::SOURCE_ROM), b"wrong original").unwrap();
         let error = import_path(&root, &assets, &patch, &cancel, |_| {}).unwrap_err();
         assert!(error.to_string().contains("original ROM is invalid"));
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn a_zip_gives_its_one_dx_rom_or_patch() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let write_zip = |name: &str, entries: &[&str]| {
+            let path = root.path().join(name);
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for entry in entries {
+                zip.start_file(*entry, options).unwrap();
+                zip.write_all(entry.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+            path
+        };
+        let patch = write_zip("patch.zip", &["readme.txt", "SML2DX v1.8.1.IPS"]);
+        assert_eq!(
+            read_file(&patch).unwrap(),
+            (true, b"SML2DX v1.8.1.IPS".to_vec())
+        );
+        let rom = write_zip("rom.zip", &["SML2DX.gbc"]);
+        assert_eq!(read_file(&rom).unwrap(), (false, b"SML2DX.gbc".to_vec()));
+        let error = read_file(&write_zip("none.zip", &["readme.txt"])).unwrap_err();
+        assert!(error.to_string().contains("no DX ROM or .ips patch"));
+        assert!(read_file(&write_zip("two.zip", &["a.ips", "b.gbc"])).is_err());
+    }
+
+    #[test]
+    fn a_plain_file_is_read_to_one_byte_past_its_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let rom = root.path().join("dx.gbc");
+        std::fs::write(&rom, vec![0; sml2_dx::ROM_LEN + 10]).unwrap();
+        let (is_patch, bytes) = read_file(&rom).unwrap();
+        assert!(!is_patch);
+        assert_eq!(bytes.len(), sml2_dx::ROM_LEN + 1);
+    }
+
+    #[test]
+    fn launch_without_an_install_imports_the_given_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let assets = temp.path().join("vanilla");
+        std::fs::create_dir_all(assets.join("levels")).unwrap();
+        std::fs::write(assets.join("levels/level01.manifest.json"), b"{}").unwrap();
+        let patch = temp.path().join("dx.ips");
+        std::fs::write(&patch, b"PATCHEOF").unwrap();
+        let root = temp.path().join("dx");
+        let cancel = AtomicBool::new(false);
+        // A stale install falls through to the file, which needs the original ROM.
+        let stale = Some(CacheKey::new("0".repeat(64)));
+        for installed in [None, stale] {
+            let error = launch(&root, &assets, installed, &patch, &cancel, |_| {}).unwrap_err();
+            assert!(error.to_string().contains("step 1"));
+        }
         assert!(!root.exists());
     }
 

@@ -124,6 +124,8 @@ pub struct DesktopApp {
     library_dx_import: bool,
     /// The active worker is restoring a saved install. Import failures must not use this path.
     dx_restore: bool,
+    /// A `--dx` import that installs DX for the first time also turns DX Mode on.
+    dx_enable_on_install: bool,
     /// Which library row is waiting on the system dialog or the in-app browser.
     library_pick: Option<LibraryPick>,
     /// Background release lookup, download and staged install.
@@ -204,6 +206,7 @@ impl DesktopApp {
             vanilla_check: None,
             library_dx_import: false,
             dx_restore: false,
+            dx_enable_on_install: false,
             library_pick: None,
             updater: update::Updater::new(),
             about_open: false,
@@ -223,7 +226,7 @@ impl DesktopApp {
                 }
             }
             app.load_game();
-            app.restore_dx();
+            app.launch_dx();
         } else if app.settings.vanilla.is_some() {
             app.start_vanilla_check();
         } else {
@@ -640,6 +643,9 @@ impl DesktopApp {
 
     fn ui(&mut self, ui: &mut egui::Ui) {
         let ctx = &ui.ctx().clone();
+        if cfg!(windows) && self.redraws == 0 && self.settings.fullscreen {
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
+        }
         // Collect the events from the frame that owns the menu. A discarded
         // layout pass must not feed the same keyboard press into it again.
         if ctx.current_pass_index() == 0 {
