@@ -105,11 +105,12 @@ switches pages; left/right changes choices, Enter/click advances them. Escape
 cancels binding capture; conflicts/reserved shortcuts are reported. Bindings use
 physical key positions; changing one device retains the other's bindings.
 
-macOS reads extended gamepads through Apple's GameController framework;
-Windows and Linux use gilrs. USB and Bluetooth use the same bindings. Select
-the device and stick dead zone in Settings → Controls. macOS device preferences
-identify a controller model, while the active connection distinguishes identical
-pads. An older saved device preference falls back to a connected controller;
+Every platform reads controllers through SDL3 (built in statically), which
+knows Xbox, PlayStation and Switch layouts, reads the Switch Pro Controller
+through hidapi, and honours Steam Input's virtual controllers. USB and Bluetooth
+use the same bindings. Select the device and stick dead zone in Settings →
+Controls. Device preferences identify a controller model by its SDL GUID, while
+the active connection distinguishes identical pads. An older saved device preference falls back to a connected controller;
 selecting a device saves the new preference without resetting bindings.
 
 Menus preserve the last displayed frame underneath. **Fit to window** adjusts
@@ -207,8 +208,7 @@ inputs. Disconnecting the selected pad should open the desktop menu; the
 reconnected pad should control that menu and resumed gameplay. Also test device
 cycling with two pads, including two of the same model when available.
 
-`cargo test -p sml2-desktop --lib controllers::` runs portable input policy tests
-and, on macOS, tests using Apple's writable snapshot controllers. Snapshot tests
-verify API mapping and callback handling without paired hardware; they do not
+`cargo test -p sml2-desktop --lib controllers::` checks that SDL's gamepad
+subsystem starts headless and a disconnected host reads nothing; they do not
 validate Bluetooth delivery or physical hotplug. The release build matrix runs
 these tests on macOS, Windows, and Linux.
