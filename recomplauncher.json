@@ -14,7 +14,7 @@
       ]
     },
     {
-      "id": "dx",
+      "id": "dlc1",
       "role": "dlc",
       "optional": true,
       "label": "Optional: SML2DX v1.8.1, its .ips patch or the patched ROM (or zipped). Adds DX Mode.",
@@ -30,7 +30,7 @@
       "Six Golden Coins.app",
       "SixGoldenCoins-linux-x86_64.AppImage"
     ],
-    "args": ["--rom", "{input:game}", "--dx={input:dx}"]
+    "args": ["--rom", "{input:game}", "--dx={input:dlc1}"]
   },
   "config": [
     {
@@ -123,6 +123,29 @@
         { "label": "On", "set": { "motion_smoothing": "true" } }
       ],
       "defaults": { "motion_smoothing": "false" }
+    },
+    {
+      "id": "dx_mode",
+      "label": "DX Mode",
+      "help": "Draw covered screens with the SML2DX graphics and colors. Needs the optional SML2DX file in setup.",
+      "group": "DX",
+      "choices": [
+        { "label": "Off", "set": { "dx_mode": "false" } },
+        { "label": "On", "set": { "dx_mode": "true" } }
+      ],
+      "defaults": { "dx_mode": "false" }
+    },
+    {
+      "id": "character",
+      "label": "Character",
+      "help": "Who DX Mode draws. Both play the same.",
+      "group": "DX",
+      "when": { "dx_mode": "true" },
+      "choices": [
+        { "label": "Mario", "set": { "character": "\"Mario\"" } },
+        { "label": "Luigi", "set": { "character": "\"Luigi\"" } }
+      ],
+      "defaults": { "character": "\"Mario\"" }
     },
     {
       "id": "expanded_levels",
