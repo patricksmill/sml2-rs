@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.4.1] - 2026-11-30
 
-SML2DX through RecompLauncher, the full settings list in the launcher, and a Windows fullscreen fix.
+SML2DX through RecompLauncher, the full settings list in the launcher, SDL3 controller support, and Windows fullscreen and Switch Pro Controller fixes.
 
 ### Added
 - RecompLauncher can take SML2DX v1.8.1 as an optional second input (the IPS
@@ -22,7 +22,13 @@ SML2DX through RecompLauncher, the full settings list in the launcher, and a Win
   mute, stick dead zone, DX Mode and character join fullscreen, motion
   smoothing and expanded levels.
 
+### Changed
+- Controllers are read through SDL3 on every platform, with the Xbox,
+  PlayStation and Switch layouts and Steam Input's virtual controllers. The
+  chosen controller carries over from earlier settings.
+
 ### Fixed
+- The Switch Pro Controller's buttons work on Windows.
 - On Windows, starting in fullscreen fills the screen instead of opening a
   borderless window at the windowed size.
 
